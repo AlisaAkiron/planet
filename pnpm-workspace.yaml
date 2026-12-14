@@ -3,24 +3,24 @@ packages:
   - packages/*
 
 catalog:
-  '@mantine/hooks': ^9.7.2
-  '@tailwindcss/postcss': ^4.3.3
-  '@tanstack/react-router': ^1.170.44
-  '@tanstack/react-start': ^1.169.2
-  '@types/node': ^26.6.5
-  '@types/react': ^19.3.0
+  '@mantine/hooks': ^9.9.0
+  '@tailwindcss/postcss': ^4.3.5
+  '@tanstack/react-router': ^1.171.0
+  '@tanstack/react-start': ^1.170.1
+  '@types/node': ^26.6.12
+  '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0
-  '@vitejs/plugin-react': ^6.1.2
+  '@vitejs/plugin-react': ^6.3.1
   clsx: ^2.1.1
   misans: ^5.0.0
-  motion: ^14.3.0
-  postcss: ^8.5.30
+  motion: ^15.0.2
+  postcss: ^8.5.34
   react-dom: ^19.3.1
   react: ^19.3.1
-  tailwind-merge: ^3.7.0
-  tailwindcss: ^4.3.3
+  tailwind-merge: ^3.7.3
+  tailwindcss: ^4.3.5
   typescript: ^7.0.2
-  vite: ^8.3.4
+  vite: ^8.4.2
 
 allowBuilds:
   esbuild: true
@@ -29,3 +29,4 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - miniflare@4.20260708.1
   - wrangler@4.110.0
+  - '@cloudflare/vite-plugin@1.72.2'
