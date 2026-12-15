@@ -174,4 +174,109 @@ describe('@planet/renderer server', () => {
       '<blockquote><p><a href="https://github.com/AlisaAkiron/Atmos"><strong>AlisaAkiron/Atmos</strong></a><br>Headless personal website backend</p></blockquote>',
     )
   })
+
+  it('enriches image nodes as zoom-image and photo nodes as photo-frame via mediaMap', async () => {
+    const { server, baseUrl } = await startServer()
+    servers.push(server)
+
+    const imgUrl = 'https://media.example.com/images/2026/12/shot.webp'
+    const photoUrl = 'https://media.example.com/photos/2026/12/p1/display.jpg'
+
+    const markdown = [
+      `![diagram](${imgUrl})`,
+      '',
+      `![sunset](${photoUrl} "Tokyo Sunset")`,
+    ].join('\n')
+
+    const mediaMap = {
+      [imgUrl]: {
+        mediaId: '019b0000-0000-7000-0000-000000000001',
+        kind: 'image',
+        url: imgUrl,
+        contentType: 'image/webp',
+        width: 1200,
+        height: 800,
+        thumbhash: 'img-thumbhash',
+      },
+      [photoUrl]: {
+        mediaId: '019b0000-0000-7000-0000-000000000002',
+        kind: 'photo',
+        url: 'https://media.example.com/photos/2026/12/p1/orig.jpg',
+        contentType: 'image/jpeg',
+        width: 4000,
+        height: 3000,
+        thumbhash: 'photo-thumbhash',
+        variants: {
+          thumb: {
+            url: 'https://media.example.com/photos/2026/12/p1/thumb.webp',
+            contentType: 'image/webp',
+            format: 'webp',
+            width: 600,
+            height: 450,
+            sizeBytes: 12345,
+            isHdr: false,
+          },
+          display: {
+            url: photoUrl,
+            contentType: 'image/jpeg',
+            format: 'ultrahdr_jpeg',
+            width: 2400,
+            height: 1800,
+            sizeBytes: 234567,
+            isHdr: true,
+          },
+        },
+        photo: {
+          hdrType: 'ultrahdr_iso21496',
+          gpsStripped: true,
+          cameraMake: 'SONY',
+          cameraModel: 'ILCE-7M4',
+          title: 'Tokyo Sunset',
+        },
+      },
+    }
+
+    const res = await fetch(`${baseUrl}/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ markdown, mediaMap }),
+    })
+
+    assert.equal(res.status, 200)
+    const data = (await res.json()) as {
+      renderVersion: number
+      hast: string
+      feedHtml: string
+    }
+
+    assert.equal(data.renderVersion, 4)
+    assert.match(data.hast, /"tagName":"zoom-image"/)
+    assert.match(data.hast, /"thumbhash":"img-thumbhash"/)
+    assert.match(data.hast, /"tagName":"photo-frame"/)
+    assert.match(data.hast, /"thumbhash":"photo-thumbhash"/)
+    assert.match(data.hast, /ILCE-7M4/)
+
+    assert.ok(!data.feedHtml.includes('thumbhash'))
+    assert.ok(!data.feedHtml.includes('ILCE-7M4'))
+    assert.match(
+      data.feedHtml,
+      /<img src="https:\/\/media\.example\.com\/images\/2026\/12\/shot\.webp" alt="diagram" width="1200" height="800">/,
+    )
+    assert.match(
+      data.feedHtml,
+      /<figure><img src="https:\/\/media\.example\.com\/photos\/2026\/12\/p1\/display\.jpg" alt="sunset" title="Tokyo Sunset" width="2400" height="1800"><figcaption>Tokyo Sunset<\/figcaption><\/figure>/,
+    )
+  })
+
+  it('rejects non-object mediaMap with 400', async () => {
+    const { server, baseUrl } = await startServer()
+    servers.push(server)
+
+    const res = await fetch(`${baseUrl}/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ markdown: 'hi', mediaMap: ['bad'] }),
+    })
+    assert.equal(res.status, 400)
+  })
 })

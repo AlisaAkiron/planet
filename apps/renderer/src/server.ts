@@ -6,7 +6,7 @@ import {
   processMarkdown,
 } from '@planet/markdown'
 import { renderFeedHtml } from './feed-html.ts'
-import type { MarkdownCache } from '@planet/markdown'
+import type { MarkdownCache, MediaRenderMap } from '@planet/markdown'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 
 export interface RendererServerOptions {
@@ -117,10 +117,28 @@ export const createRendererServer = (
         return
       }
 
-      const { markdown } = parsed as { markdown: string }
+      const { markdown, mediaMap } = parsed as {
+        markdown: string
+        mediaMap?: unknown
+      }
+
+      if (
+        mediaMap !== undefined &&
+        (mediaMap === null ||
+          typeof mediaMap !== 'object' ||
+          Array.isArray(mediaMap))
+      ) {
+        writeJson(res, 400, {
+          message: 'Optional field "mediaMap" must be a JSON object',
+        })
+        return
+      }
 
       try {
-        const rendered = await processMarkdown(markdown, { cache })
+        const rendered = await processMarkdown(markdown, {
+          cache,
+          mediaMap: mediaMap as MediaRenderMap | undefined,
+        })
         const { feedHtml, hasExternalEmbeds } = renderFeedHtml(rendered.tree)
 
         writeJson(res, 200, {

@@ -45,12 +45,15 @@ const toAttrName = (prop: string): string => {
   return prop.toLowerCase()
 }
 
-const serializeAttributes = (properties: Properties | undefined): string => {
+const serializeAttributes = (
+  properties: Properties | undefined,
+  omitKeys?: ReadonlySet<string>,
+): string => {
   if (!properties) return ''
   const parts: string[] = []
   for (const [key, value] of Object.entries(properties)) {
     if (value === undefined || value === null || value === false) continue
-    if (key.startsWith('on')) continue
+    if (key.startsWith('on') || omitKeys?.has(key)) continue
     const attrName = toAttrName(key)
     if (value === true) {
       parts.push(` ${attrName}`)
@@ -61,6 +64,9 @@ const serializeAttributes = (properties: Properties | undefined): string => {
   }
   return parts.join('')
 }
+
+const ZOOM_IMAGE_OMIT_ATTRS = new Set(['thumbhash'])
+const PHOTO_FRAME_OMIT_ATTRS = new Set(['photo', 'thumbhash'])
 
 const isHeadingAnchor = (node: Element): boolean => {
   if (node.tagName !== 'a') return false
@@ -139,7 +145,11 @@ export const renderFeedHtml = (tree: Root): FeedHtmlResult => {
         }
 
         if (node.tagName === 'zoom-image') {
-          return `<img${serializeAttributes(node.properties)}>`
+          return `<img${serializeAttributes(node.properties, ZOOM_IMAGE_OMIT_ATTRS)}>`
+        }
+
+        if (node.tagName === 'photo-frame') {
+          return `<img${serializeAttributes(node.properties, PHOTO_FRAME_OMIT_ATTRS)}>`
         }
 
         if (node.tagName === 'media-embed') {

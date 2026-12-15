@@ -3,6 +3,7 @@ import { highlightMany } from './highlight.ts'
 import type { MarkdownCache } from './cache.ts'
 import type { FetchFailure, Fetcher } from './fetch.ts'
 import type { HighlightRequest } from './highlight.ts'
+import type { MediaRenderMap } from './media.ts'
 import type { VFile } from 'vfile'
 
 export interface RenderOptions {
@@ -25,6 +26,8 @@ export interface RenderOptions {
    * its owner's posts, where embeds may need the full HTML.
    */
   untrustedHtml?: boolean
+  /** Map of referenced media URLs to server-known metadata (kind, dimensions, thumbhash, EXIF/variants). */
+  mediaMap?: MediaRenderMap
 }
 
 /**
@@ -41,6 +44,8 @@ export interface RenderContext {
   readonly cardFailures: boolean
   /** See RenderOptions. */
   readonly untrustedHtml: boolean
+  /** Server-supplied media metadata lookup keyed by public URL. */
+  readonly mediaMap?: MediaRenderMap
   /**
    * The same context, with fetch failures also reported to `listener` —
    * how a link card collects the failures of its own fetches while cards
@@ -61,6 +66,7 @@ export const createRenderContext = ({
   fetch,
   cardFailures = false,
   untrustedHtml = false,
+  mediaMap,
 }: RenderOptions = {}): RenderContext => {
   let failed = false
   const highlight = (requests: HighlightRequest[]) =>
@@ -84,6 +90,7 @@ export const createRenderContext = ({
     },
     cardFailures,
     untrustedHtml,
+    mediaMap,
     observe: next =>
       withListener(failure => {
         listener?.(failure)

@@ -15,6 +15,7 @@ import { rehypeImageFigure } from './plugins/rehype-image-figure.ts'
 import { rehypeLinkCards } from './plugins/rehype-link-cards.ts'
 import { rehypeMath } from './plugins/rehype-math.ts'
 import { rehypeMedia } from './plugins/rehype-media.ts'
+import { rehypeMediaMeta } from './plugins/rehype-media-meta.ts'
 import { rehypeZoomImage } from './plugins/rehype-zoom-image.ts'
 import { remarkCodeMeta } from './plugins/remark-code-meta.ts'
 import { remarkFrontmatterData } from './plugins/remark-frontmatter-data.ts'
@@ -29,7 +30,7 @@ import type { Plugin } from 'unified'
  * that cache finished renders put it in their cache keys, so old entries
  * are never read again and expire via TTL — no purge logic needed.
  */
-export const RENDER_VERSION = 3
+export const RENDER_VERSION = 4
 
 export interface MarkdownResult {
   tree: Root
@@ -84,6 +85,7 @@ const processor = unified()
   .use(rehypeCode)
   .use(rehypeMedia)
   .use(rehypeImageFigure)
+  .use(rehypeMediaMeta)
   .use(rehypeZoomImage)
   .use(rehypeLinkCards)
   .use(rehypeHeadings)
