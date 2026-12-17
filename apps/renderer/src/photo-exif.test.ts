@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import {
   formatAperture,
   formatCameraName,
+  formatFileSize,
   formatFocalLength,
   formatHdrLabel,
   formatShutter,
@@ -54,6 +55,14 @@ describe('photo-exif helpers', () => {
   it('formats taken dates safely for SSR consistency', () => {
     assert.equal(formatTakenDate('2026-08-22T14:32:18+08:00'), '2026-08-22')
     assert.equal(formatTakenDate('invalid'), null)
+  })
+
+  it('formats file sizes cleanly', () => {
+    assert.equal(formatFileSize(9_874_885), '9.4 MB')
+    assert.equal(formatFileSize(186_100), '182 KB')
+    assert.equal(formatFileSize(512), '512 B')
+    assert.equal(formatFileSize(0), null)
+    assert.equal(formatFileSize(null), null)
   })
 
   it('parses serialized photo payload and detects HDR', () => {

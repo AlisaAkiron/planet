@@ -39,6 +39,7 @@ export interface MediaRenderInfo {
   kind: 'file' | 'image' | 'photo'
   url: string
   contentType: string
+  sizeBytes?: number | null
   alt?: string | null
   width?: number | null
   height?: number | null

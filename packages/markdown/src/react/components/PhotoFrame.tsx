@@ -6,6 +6,7 @@ import { thumbhashToDataUrl } from '../thumbhash'
 import {
   formatAperture,
   formatCameraName,
+  formatFileSize,
   formatFocalLength,
   formatHdrLabel,
   formatShutter,
@@ -156,6 +157,7 @@ export const PhotoFrame = ({
 
   const originalUrl =
     info?.url && info.url !== displaySrc ? info.url : info?.url
+  const originalSizeLabel = formatFileSize(info?.sizeBytes)
 
   const photoMeta = info?.photo
   const primaryTitle =
@@ -337,7 +339,7 @@ export const PhotoFrame = ({
                           : undefined
                       }
                       className={cn(
-                        'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors',
+                        'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors',
                         showingOriginal
                           ? 'border-amber-300/45 bg-amber-400/20 text-amber-100 hover:bg-amber-400/30'
                           : 'border-white/15 bg-white/10 text-neutral-100 hover:bg-white/20',
@@ -347,7 +349,9 @@ export const PhotoFrame = ({
                         ? 'Loading original…'
                         : showingOriginal
                           ? 'Showing original'
-                          : 'Show original'}
+                          : originalSizeLabel
+                            ? `Show original (${originalSizeLabel})`
+                            : 'Show original'}
                     </button>
                     <a
                       href={originalUrl}

@@ -122,3 +122,26 @@ export const formatHdrLabel = (hdrType?: string | null): string | null => {
       return null
   }
 }
+
+export const formatFileSize = (bytes?: number | null): string | null => {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) {
+    return null
+  }
+
+  if (bytes < 1024) {
+    return `${Math.round(bytes)} B`
+  }
+
+  const kb = bytes / 1024
+  if (kb < 1024) {
+    return `${Math.round(kb)} KB`
+  }
+
+  const mb = kb / 1024
+  if (mb < 1024) {
+    return `${Number(mb.toFixed(1)).toString()} MB`
+  }
+
+  const gb = mb / 1024
+  return `${Number(gb.toFixed(2)).toString()} GB`
+}
