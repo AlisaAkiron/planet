@@ -261,6 +261,10 @@
   display: block;
   border-radius: 0.75rem;
 }
+.markdown-body .photo-frame > button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
 /* Image titles render as captions (rehype-image-figure); images are
    centered, so captions follow suit */
 .markdown-body figure > figcaption {

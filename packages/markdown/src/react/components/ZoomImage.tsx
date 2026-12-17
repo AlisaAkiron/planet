@@ -1,6 +1,7 @@
 import { AnimatePresence, m } from 'motion/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { thumbhashToDataUrl } from '../thumbhash'
 import type { JSX } from 'react'
 
 type Zoom = {
@@ -13,6 +14,10 @@ type Zoom = {
   scale: number
 }
 
+export type ZoomImageProps = JSX.IntrinsicElements['img'] & {
+  thumbhash?: string
+}
+
 /**
  * Medium-style zoom for markdown images (rehype-zoom-image emits
  * <zoom-image> for every image not wrapped in a link). Click animates
@@ -23,8 +28,12 @@ type Zoom = {
  */
 export const ZoomImage = ({
   alt = '',
+  thumbhash,
+  onLoad,
+  onError,
+  style,
   ...props
-}: JSX.IntrinsicElements['img']) => {
+}: ZoomImageProps) => {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
@@ -32,6 +41,18 @@ export const ZoomImage = ({
   // The inline image stays hidden until the exit animation finishes,
   // so the clone always reads as the same element moving.
   const [hidden, setHidden] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+
+  const placeholderUrl = useMemo(
+    () => thumbhashToDataUrl(thumbhash),
+    [thumbhash],
+  )
+
+  useEffect(() => {
+    if (imgRef.current?.complete) {
+      setLoaded(true)
+    }
+  }, [])
 
   const open = () => {
     const img = imgRef.current
@@ -82,6 +103,18 @@ export const ZoomImage = ({
     }
   }, [zoom, close])
 
+  const inlineStyle = {
+    ...style,
+    ...(placeholderUrl && !loaded && !hidden
+      ? {
+          backgroundImage: `url(${placeholderUrl})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }
+      : undefined),
+    ...(hidden ? { opacity: 0 } : undefined),
+  }
+
   return (
     <>
       <button
@@ -95,7 +128,15 @@ export const ZoomImage = ({
           ref={imgRef}
           alt={alt}
           {...props}
-          style={hidden ? { opacity: 0 } : undefined}
+          onLoad={e => {
+            setLoaded(true)
+            onLoad?.(e)
+          }}
+          onError={e => {
+            setLoaded(true)
+            onError?.(e)
+          }}
+          style={Object.keys(inlineStyle).length > 0 ? inlineStyle : undefined}
         />
       </button>
       {typeof document !== 'undefined' &&

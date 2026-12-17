@@ -66,7 +66,7 @@ const serializeAttributes = (
 }
 
 const ZOOM_IMAGE_OMIT_ATTRS = new Set(['thumbhash'])
-const PHOTO_FRAME_OMIT_ATTRS = new Set(['photo', 'thumbhash'])
+const PHOTO_FRAME_OMIT_ATTRS = new Set(['photo', 'thumbhash', 'inline'])
 
 const isHeadingAnchor = (node: Element): boolean => {
   if (node.tagName !== 'a') return false
@@ -149,7 +149,17 @@ export const renderFeedHtml = (tree: Root): FeedHtmlResult => {
         }
 
         if (node.tagName === 'photo-frame') {
-          return `<img${serializeAttributes(node.properties, PHOTO_FRAME_OMIT_ATTRS)}>`
+          const img = `<img${serializeAttributes(node.properties, PHOTO_FRAME_OMIT_ATTRS)}>`
+          if (node.properties?.inline) {
+            return img
+          }
+          const title =
+            typeof node.properties?.title === 'string'
+              ? node.properties.title
+              : ''
+          return title
+            ? `<figure>${img}<figcaption>${escapeText(title)}</figcaption></figure>`
+            : `<p>${img}</p>`
         }
 
         if (node.tagName === 'media-embed') {

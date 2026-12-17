@@ -186,6 +186,8 @@ describe('@planet/renderer server', () => {
       `![diagram](${imgUrl})`,
       '',
       `![sunset](${photoUrl} "Tokyo Sunset")`,
+      '',
+      `![untitled](${photoUrl})`,
     ].join('\n')
 
     const mediaMap = {
@@ -256,6 +258,14 @@ describe('@planet/renderer server', () => {
     assert.match(data.hast, /"thumbhash":"photo-thumbhash"/)
     assert.match(data.hast, /ILCE-7M4/)
 
+    const tree = JSON.parse(data.hast) as {
+      children: Array<{ type: string; tagName?: string }>
+    }
+    const blockTags = tree.children
+      .filter(n => n.type === 'element')
+      .map(n => n.tagName)
+    assert.deepEqual(blockTags, ['p', 'photo-frame', 'photo-frame'])
+
     assert.ok(!data.feedHtml.includes('thumbhash'))
     assert.ok(!data.feedHtml.includes('ILCE-7M4'))
     assert.match(
@@ -265,6 +275,10 @@ describe('@planet/renderer server', () => {
     assert.match(
       data.feedHtml,
       /<figure><img src="https:\/\/media\.example\.com\/photos\/2026\/12\/p1\/display\.jpg" alt="sunset" title="Tokyo Sunset" width="2400" height="1800"><figcaption>Tokyo Sunset<\/figcaption><\/figure>/,
+    )
+    assert.match(
+      data.feedHtml,
+      /<figure><img src="https:\/\/media\.example\.com\/photos\/2026\/12\/p1\/display\.jpg" alt="untitled" title="Tokyo Sunset" width="2400" height="1800"><figcaption>Tokyo Sunset<\/figcaption><\/figure>/,
     )
   })
 

@@ -1,0 +1,460 @@
+import { AnimatePresence, m } from 'motion/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { cn } from '../cn'
+import { thumbhashToDataUrl } from '../thumbhash'
+import {
+  formatAperture,
+  formatCameraName,
+  formatFocalLength,
+  formatHdrLabel,
+  formatShutter,
+  formatTakenDate,
+  isHdrPhoto,
+  parsePhotoPayload,
+} from './photo-exif'
+
+export interface PhotoFrameProps {
+  src?: string
+  alt?: string
+  title?: string
+  width?: number | string
+  height?: number | string
+  thumbhash?: string
+  photo?: string
+  inline?: boolean | string
+}
+
+const CameraIcon = ({ className }: { className?: string }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={cn('h-3.5 w-3.5 shrink-0', className)}
+  >
+    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+    <circle cx="12" cy="13" r="3" />
+  </svg>
+)
+
+const CloseIcon = ({ className }: { className?: string }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={cn('h-5 w-5', className)}
+  >
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+)
+
+const ExternalIcon = ({ className }: { className?: string }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={cn('h-3.5 w-3.5', className)}
+  >
+    <path d="M15 3h6v6" />
+    <path d="M10 14 21 3" />
+    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+  </svg>
+)
+
+const parseDimension = (value?: number | string): number | undefined => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? value : undefined
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined
+  }
+  return undefined
+}
+
+/**
+ * Gallery frame for photographs (promoted from standalone markdown images via
+ * rehype-media-meta). Renders ThumbHash blur-up, an HDR badge when applicable,
+ * camera/lens & exposure metadata below the frame, and a full-resolution gallery
+ * lightbox on click.
+ */
+export const PhotoFrame = ({
+  src,
+  alt = '',
+  title,
+  width,
+  height,
+  thumbhash,
+  photo,
+  inline,
+}: PhotoFrameProps) => {
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+
+  const info = useMemo(() => parsePhotoPayload(photo), [photo])
+  const placeholderUrl = useMemo(
+    () => thumbhashToDataUrl(thumbhash ?? info?.thumbhash),
+    [thumbhash, info?.thumbhash],
+  )
+
+  const resolvedSrc = src || info?.variants?.display?.url || info?.url || ''
+  const resolvedWidth =
+    parseDimension(width) ??
+    info?.variants?.display?.width ??
+    info?.width ??
+    undefined
+  const resolvedHeight =
+    parseDimension(height) ??
+    info?.variants?.display?.height ??
+    info?.height ??
+    undefined
+  const originalUrl =
+    info?.url && info.url !== resolvedSrc ? info.url : info?.url
+
+  const photoMeta = info?.photo
+  const isHdr = isHdrPhoto(info)
+  const hdrLabel = formatHdrLabel(photoMeta?.hdrType)
+
+  const primaryTitle =
+    title?.trim() ||
+    photoMeta?.title?.trim() ||
+    photoMeta?.caption?.trim() ||
+    ''
+  const secondaryCaption =
+    title?.trim() &&
+    photoMeta?.caption?.trim() &&
+    photoMeta.caption.trim() !== title.trim()
+      ? photoMeta.caption.trim()
+      : ''
+
+  const locationName = photoMeta?.locationName?.trim() || ''
+  const takenDate = formatTakenDate(photoMeta?.takenAt)
+
+  const camera = formatCameraName(photoMeta?.cameraMake, photoMeta?.cameraModel)
+  const lens = photoMeta?.lensModel?.trim() || ''
+  const focalCompact = formatFocalLength(
+    photoMeta?.focalLengthMm,
+    photoMeta?.focalLength35mm,
+    false,
+  )
+  const focalVerbose = formatFocalLength(
+    photoMeta?.focalLengthMm,
+    photoMeta?.focalLength35mm,
+    true,
+  )
+  const aperture = formatAperture(photoMeta?.apertureF)
+  const shutter = formatShutter(photoMeta?.shutterUs)
+  const iso =
+    typeof photoMeta?.iso === 'number' && photoMeta.iso > 0
+      ? `ISO ${photoMeta.iso}`
+      : null
+
+  const exposureParts = [focalCompact, aperture, shutter, iso].filter(
+    (part): part is string => Boolean(part),
+  )
+  const cameraLine = [camera, lens].filter(Boolean).join(' · ')
+  const sublineParts = [locationName, takenDate].filter(Boolean)
+
+  const hasFooter = Boolean(
+    primaryTitle ||
+    secondaryCaption ||
+    sublineParts.length > 0 ||
+    cameraLine ||
+    exposureParts.length > 0,
+  )
+
+  useEffect(() => {
+    if (imgRef.current?.complete) {
+      setLoaded(true)
+    }
+  }, [])
+
+  const closeLightbox = useCallback(() => {
+    setOpen(false)
+    triggerRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return
+    dialogRef.current?.focus()
+
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeLightbox()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open, closeLightbox])
+
+  if (!resolvedSrc) return null
+
+  const isInline = Boolean(inline)
+  const aspectStyle =
+    resolvedWidth && resolvedHeight
+      ? { aspectRatio: `${resolvedWidth} / ${resolvedHeight}` }
+      : undefined
+
+  const lightbox =
+    typeof document !== 'undefined' &&
+    createPortal(
+      <AnimatePresence>
+        {open && (
+          <m.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={primaryTitle || alt || 'Photograph preview'}
+            tabIndex={-1}
+            className="fixed inset-0 z-50 flex flex-col justify-between bg-black/92 p-4 text-neutral-100 backdrop-blur-md outline-none sm:p-6"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <button
+              type="button"
+              aria-label="Dismiss lightbox"
+              onClick={closeLightbox}
+              className="absolute inset-0 cursor-zoom-out border-0 bg-transparent p-0"
+            />
+
+            {/* Header bar */}
+            <div className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {(primaryTitle || alt) && (
+                  <p className="truncate text-sm font-medium text-neutral-100">
+                    {primaryTitle || alt}
+                  </p>
+                )}
+                {isHdr && (
+                  <span className="shrink-0 rounded-full border border-amber-300/35 bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-amber-200 uppercase">
+                    {hdrLabel ?? 'HDR'}
+                  </span>
+                )}
+                {photoMeta?.colorSpace && (
+                  <span className="hidden shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] text-neutral-300 sm:inline-block">
+                    {photoMeta.colorSpace}
+                  </span>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {originalUrl && (
+                  <a
+                    href={originalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-neutral-100 transition-colors hover:bg-white/20"
+                  >
+                    Original
+                    <ExternalIcon className="h-3 w-3" />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={closeLightbox}
+                  aria-label="Close lightbox"
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/10 text-neutral-100 transition-colors hover:bg-white/20"
+                >
+                  <CloseIcon className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Photograph canvas */}
+            <div className="pointer-events-none relative z-10 flex min-h-0 flex-1 items-center justify-center py-4">
+              <m.img
+                src={resolvedSrc}
+                alt={alt || primaryTitle}
+                width={resolvedWidth}
+                height={resolvedHeight}
+                className="pointer-events-auto max-h-[78vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+              />
+            </div>
+
+            {/* Bottom EXIF bar */}
+            <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/10 pt-3 text-xs text-neutral-300">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {camera && (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-neutral-100">
+                    <CameraIcon className="h-3.5 w-3.5 opacity-80" />
+                    {camera}
+                  </span>
+                )}
+                {lens && <span className="text-neutral-400">{lens}</span>}
+                {sublineParts.length > 0 && (
+                  <span className="text-neutral-400">
+                    {sublineParts.join(' · ')}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-neutral-300">
+                {[
+                  focalVerbose,
+                  aperture,
+                  shutter,
+                  iso,
+                  photoMeta?.exposureProgram,
+                  photoMeta?.meteringMode,
+                  info?.width && info?.height
+                    ? `${info.width}×${info.height}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .map((item, idx) => (
+                    <span key={`${idx}-${item}`}>{item}</span>
+                  ))}
+              </div>
+            </div>
+          </m.div>
+        )}
+      </AnimatePresence>,
+      document.body,
+    )
+
+  if (isInline) {
+    return (
+      <>
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label={primaryTitle || alt || 'Open photograph'}
+          className="photo-frame-inline relative inline-block cursor-zoom-in overflow-hidden rounded-xl border border-base-300 bg-base-200 align-middle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <img
+            ref={imgRef}
+            src={resolvedSrc}
+            alt={alt}
+            width={resolvedWidth}
+            height={resolvedHeight}
+            onLoad={() => setLoaded(true)}
+            onError={() => setLoaded(true)}
+            className={cn(
+              'block h-auto max-w-full transition-opacity duration-300 motion-reduce:transition-none',
+              placeholderUrl && !loaded ? 'opacity-0' : 'opacity-100',
+            )}
+            style={
+              placeholderUrl && !loaded
+                ? {
+                    backgroundImage: `url(${placeholderUrl})`,
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
+                  }
+                : undefined
+            }
+          />
+        </button>
+        {lightbox}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <figure className="photo-frame not-prose my-8 overflow-hidden rounded-2xl border border-base-300 bg-base-200/50">
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label={
+            primaryTitle || alt
+              ? `Inspect photo: ${primaryTitle || alt}`
+              : 'Inspect photo'
+          }
+          className="group relative block w-full cursor-zoom-in overflow-hidden bg-base-300/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          style={aspectStyle}
+        >
+          {placeholderUrl && !loaded && (
+            <img
+              src={placeholderUrl}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover blur-sm"
+            />
+          )}
+          <img
+            ref={imgRef}
+            src={resolvedSrc}
+            alt={alt}
+            width={resolvedWidth}
+            height={resolvedHeight}
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setLoaded(true)}
+            onError={() => setLoaded(true)}
+            className={cn(
+              'relative block h-auto w-full object-cover transition-[opacity,transform] duration-500 ease-out group-hover:scale-[1.01] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
+              placeholderUrl && !loaded ? 'opacity-0' : 'opacity-100',
+            )}
+          />
+          {isHdr && (
+            <span className="pointer-events-none absolute top-3 right-3 rounded-full border border-white/25 bg-black/55 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-white backdrop-blur-sm">
+              HDR
+            </span>
+          )}
+        </button>
+        {hasFooter && (
+          <figcaption className="flex flex-col gap-2 border-t border-base-300/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div className="min-w-0">
+              {primaryTitle && (
+                <p className="text-sm font-medium text-base-content">
+                  {primaryTitle}
+                </p>
+              )}
+              {secondaryCaption && (
+                <p className="mt-0.5 text-xs text-base-content/75">
+                  {secondaryCaption}
+                </p>
+              )}
+              {sublineParts.length > 0 && (
+                <p className="mt-0.5 text-xs text-base-content/60">
+                  {sublineParts.join(' · ')}
+                </p>
+              )}
+            </div>
+            {(cameraLine || exposureParts.length > 0) && (
+              <div className="flex shrink-0 flex-col items-start gap-0.5 text-left font-mono text-xs tabular-nums text-base-content/70 sm:items-end sm:text-right">
+                {cameraLine && (
+                  <span className="inline-flex items-center gap-1.5 font-sans text-xs text-base-content/80">
+                    <CameraIcon className="h-3.5 w-3.5 opacity-65" />
+                    {cameraLine}
+                  </span>
+                )}
+                {exposureParts.length > 0 && (
+                  <span>{exposureParts.join(' · ')}</span>
+                )}
+              </div>
+            )}
+          </figcaption>
+        )}
+      </figure>
+      {lightbox}
+    </>
+  )
+}

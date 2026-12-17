@@ -17,6 +17,7 @@ import { CodeBlock } from './components/CodeBlock'
 import { KatexMath } from './components/KatexMath'
 import { MediaEmbed } from './components/MediaEmbed'
 import { MermaidBlock } from './components/MermaidBlock'
+import { PhotoFrame } from './components/PhotoFrame'
 import { ZoomImage } from './components/ZoomImage'
 import { LinkCard } from './components/link-cards/LinkCard'
 import type { Root } from 'hast'
@@ -53,6 +54,7 @@ const defaultComponents = {
   'link-card': LinkCard,
   'media-embed': MediaEmbed,
   'mermaid-block': MermaidBlock,
+  'photo-frame': PhotoFrame,
   'zoom-image': ZoomImage,
 } as MarkdownComponents
 

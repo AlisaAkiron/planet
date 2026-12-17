@@ -9,6 +9,7 @@ import {
   putCachedRender,
   renderCacheKey,
 } from './render-cache.ts'
+import { TEST_FIXTURE_MEDIA_MAP } from './test-fixture-media.ts'
 import type { Frontmatter, TocEntry } from '@planet/markdown'
 
 export type { Frontmatter, TocEntry } from '@planet/markdown'
@@ -110,7 +111,12 @@ export const renderMarkdown = createServerFn({ method: 'POST' })
     if (cached) return cached
     const { tree, toc, frontmatter, degraded } = await processMarkdown(
       content,
-      { cache: kvMarkdownCache },
+      {
+        cache: kvMarkdownCache,
+        ...(data.url === '/test-fixtures/markdown-full.md'
+          ? { mediaMap: TEST_FIXTURE_MEDIA_MAP }
+          : undefined),
+      },
     )
     const result: SerializedMarkdown = {
       tree: JSON.stringify(tree),

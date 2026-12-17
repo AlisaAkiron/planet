@@ -802,6 +802,10 @@ This section heading itself uses setext (`---` underline) syntax.
 
 ![Branding background (WebP)](https://r2.alisaqaq.moe/branding/bg-01.webp '大尺寸 WebP 背景图 bg-01')
 
+### Photos 摄影照片
+
+![Shibuya Twilight](https://r2.alisaqaq.moe/branding/bg-01.webp?demo=photo 'Shibuya Twilight')
+
 ### Overflow 溢出
 
 A very long unbroken word:
