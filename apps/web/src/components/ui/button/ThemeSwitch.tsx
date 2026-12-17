@@ -1,56 +1,10 @@
+import { Check, Monitor, Moon, Sun } from 'lucide-react'
 import { useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { useThemeContext } from '@/providers/ThemeProvider'
 import { cn } from '@/utils/cn'
+import type { LucideIcon } from 'lucide-react'
 import type { ActiveTheme, Theme } from '@/providers/ThemeProvider'
-
-type IconProps = {
-  className?: string
-}
-
-const iconProps = {
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 2,
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-  'aria-hidden': true,
-} as const
-
-const SunIcon = ({ className }: IconProps) => (
-  <svg className={className} {...iconProps}>
-    <circle cx="12" cy="12" r="4" />
-    <path d="M12 2v2" />
-    <path d="M12 20v2" />
-    <path d="m4.93 4.93 1.41 1.41" />
-    <path d="m17.66 17.66 1.41 1.41" />
-    <path d="M2 12h2" />
-    <path d="M20 12h2" />
-    <path d="m6.34 17.66-1.41 1.41" />
-    <path d="m19.07 4.93-1.41 1.41" />
-  </svg>
-)
-
-const MoonIcon = ({ className }: IconProps) => (
-  <svg className={className} {...iconProps}>
-    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-  </svg>
-)
-
-const MonitorIcon = ({ className }: IconProps) => (
-  <svg className={className} {...iconProps}>
-    <rect width="20" height="14" x="2" y="3" rx="2" />
-    <path d="M8 21h8" />
-    <path d="M12 17v4" />
-  </svg>
-)
-
-const CheckIcon = ({ className }: IconProps) => (
-  <svg className={className} {...iconProps}>
-    <path d="M20 6 9 17l-5-5" />
-  </svg>
-)
 
 /*
  * The current mode is only known on the client (localStorage), so anything
@@ -62,28 +16,28 @@ const CheckIcon = ({ className }: IconProps) => (
 const THEME_OPTIONS: {
   value: Theme
   label: string
-  Icon: (props: IconProps) => React.ReactNode
+  Icon: LucideIcon
   triggerIcon: string
   check: string
 }[] = [
   {
     value: 'light',
     label: '浅色',
-    Icon: SunIcon,
+    Icon: Sun,
     triggerIcon: 'theme-light:rotate-0 theme-light:scale-100',
     check: 'theme-light:inline-block',
   },
   {
     value: 'auto',
     label: '跟随系统',
-    Icon: MonitorIcon,
+    Icon: Monitor,
     triggerIcon: 'theme-auto:rotate-0 theme-auto:scale-100',
     check: 'theme-auto:inline-block',
   },
   {
     value: 'dark',
     label: '深色',
-    Icon: MoonIcon,
+    Icon: Moon,
     triggerIcon: 'theme-dark:rotate-0 theme-dark:scale-100',
     check: 'theme-dark:inline-block',
   },
@@ -194,6 +148,7 @@ export const ThemeSwitch = () => {
         {THEME_OPTIONS.map(({ value, Icon, triggerIcon }) => (
           <Icon
             key={value}
+            aria-hidden="true"
             className={cn(
               'absolute inset-0 m-auto size-5 transition-all duration-300',
               'rotate-90 scale-0',
@@ -225,9 +180,12 @@ export const ThemeSwitch = () => {
                 selectTheme(value, item)
               }}
             >
-              <Icon className="size-4" />
+              <Icon aria-hidden="true" className="size-4" />
               {label}
-              <CheckIcon className={cn('ml-auto hidden size-4', check)} />
+              <Check
+                aria-hidden="true"
+                className={cn('ml-auto hidden size-4', check)}
+              />
             </button>
           </li>
         ))}

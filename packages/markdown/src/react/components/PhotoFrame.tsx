@@ -1,3 +1,4 @@
+import { Camera, ExternalLink, X } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import {
   Fragment,
@@ -35,55 +36,6 @@ export interface PhotoFrameProps {
 }
 
 type OriginalStatus = 'idle' | 'loading' | 'loaded' | 'error'
-
-const CameraIcon = ({ className }: { className?: string }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.75"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className={cn('h-3.5 w-3.5 shrink-0', className)}
-  >
-    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
-    <circle cx="12" cy="13" r="3" />
-  </svg>
-)
-
-const CloseIcon = ({ className }: { className?: string }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className={cn('h-5 w-5', className)}
-  >
-    <path d="M18 6 6 18" />
-    <path d="m6 6 12 12" />
-  </svg>
-)
-
-const ExternalIcon = ({ className }: { className?: string }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.75"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-    className={cn('h-3.5 w-3.5', className)}
-  >
-    <path d="M15 3h6v6" />
-    <path d="M10 14 21 3" />
-    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-  </svg>
-)
 
 const parseDimension = (value?: number | string): number | undefined => {
   if (typeof value === 'number') {
@@ -431,7 +383,11 @@ export const PhotoFrame = ({
                       title="Open original in new tab"
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-neutral-100 transition-colors hover:bg-white/20"
                     >
-                      <ExternalIcon className="h-3.5 w-3.5" />
+                      <ExternalLink
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5"
+                      />
                     </a>
                   </>
                 )}
@@ -441,7 +397,7 @@ export const PhotoFrame = ({
                   aria-label="Close lightbox"
                   className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/10 text-neutral-100 transition-colors hover:bg-white/20"
                 >
-                  <CloseIcon className="h-4 w-4" />
+                  <X aria-hidden="true" className="h-4 w-4" />
                 </button>
               </div>
             </div>
@@ -480,7 +436,11 @@ export const PhotoFrame = ({
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {primaryGearLabel && (
                       <span className="inline-flex items-center gap-1.5 font-medium text-neutral-100">
-                        <CameraIcon className="h-3.5 w-3.5 opacity-80" />
+                        <Camera
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 shrink-0 opacity-80"
+                        />
                         {primaryGearLabel}
                       </span>
                     )}
@@ -647,7 +607,11 @@ export const PhotoFrame = ({
               <div className="flex min-w-0 flex-col items-start gap-0.5 text-left font-mono text-xs tabular-nums text-base-content/70 sm:shrink-0 sm:items-end sm:text-right">
                 {cameraLine && (
                   <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 font-sans text-xs text-base-content/80">
-                    <CameraIcon className="h-3.5 w-3.5 opacity-65" />
+                    <Camera
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                      className="h-3.5 w-3.5 shrink-0 opacity-65"
+                    />
                     {cameraLine}
                   </span>
                 )}

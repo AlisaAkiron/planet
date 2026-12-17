@@ -1,5 +1,5 @@
+import { Building2, Calendar, Link, MapPin } from 'lucide-react'
 import { cardLink } from './CardShell'
-import { CalendarIcon, LinkIcon, LocationIcon, OrganizationIcon } from './icons'
 import type { ReactNode } from 'react'
 import type { CardPayload } from '../../../link-cards/types'
 
@@ -33,25 +33,25 @@ export const detailsFromExtra = (
   const details: ProfileDetail[] = []
   if (extra?.location) {
     details.push({
-      icon: <LocationIcon className="h-3.5 w-3.5" />,
+      icon: <MapPin aria-hidden="true" className="h-3.5 w-3.5" />,
       text: extra.location,
     })
   }
   if (extra?.company) {
     details.push({
-      icon: <OrganizationIcon className="h-3.5 w-3.5" />,
+      icon: <Building2 aria-hidden="true" className="h-3.5 w-3.5" />,
       text: extra.company,
     })
   }
   if (extra?.website) {
     details.push({
-      icon: <LinkIcon className="h-3.5 w-3.5" />,
+      icon: <Link aria-hidden="true" className="h-3.5 w-3.5" />,
       text: extra.website.replace(/^https?:\/\//, ''),
     })
   }
   if (extra?.joined) {
     details.push({
-      icon: <CalendarIcon className="h-3.5 w-3.5" />,
+      icon: <Calendar aria-hidden="true" className="h-3.5 w-3.5" />,
       text: `Joined ${extra.joined}`,
     })
   }

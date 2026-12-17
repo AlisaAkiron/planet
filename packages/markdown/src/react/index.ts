@@ -1,6 +1,6 @@
 export { MarkdownView } from './MarkdownView'
 export type { MarkdownComponents, MarkdownViewProps } from './MarkdownView'
-export { GitHubIcon } from './components/link-cards/icons'
+export { GitHubIcon } from './icons'
 export { LinkCard } from './components/link-cards/LinkCard'
 export { PhotoFrame } from './components/PhotoFrame'
 export { ZoomImage } from './components/ZoomImage'

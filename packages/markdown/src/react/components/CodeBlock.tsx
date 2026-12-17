@@ -1,14 +1,9 @@
 import { useClipboard } from '@mantine/hooks'
+import { Check, ChevronDown, ChevronUp, Code, Copy } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { cn } from '../cn'
+import { SimpleIcon } from '../icons'
 import { langInfo } from './lang-info'
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  CodeIcon,
-  CopyIcon,
-} from './link-cards/icons'
 
 /** Blocks longer than this collapse behind a "Show all" fade. */
 const FOLD_LINES = 30
@@ -83,15 +78,9 @@ export const CodeBlock = ({
         )}
         <span className="flex shrink-0 items-center gap-1.5 text-xs opacity-70">
           {iconPath ? (
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              className="h-3.5 w-3.5 fill-current"
-            >
-              <path d={iconPath} />
-            </svg>
+            <SimpleIcon path={iconPath} className="h-3.5 w-3.5" />
           ) : (
-            <CodeIcon className="h-3.5 w-3.5" />
+            <Code aria-hidden="true" className="h-3.5 w-3.5" />
           )}
           {label}
         </span>
@@ -101,9 +90,9 @@ export const CodeBlock = ({
           aria-label={clipboard.copied ? 'Copied' : 'Copy code'}
         >
           {clipboard.copied ? (
-            <CheckIcon className="h-3.5 w-3.5 text-success" />
+            <Check aria-hidden="true" className="h-3.5 w-3.5 text-success" />
           ) : (
-            <CopyIcon className="h-3.5 w-3.5 opacity-70" />
+            <Copy aria-hidden="true" className="h-3.5 w-3.5 opacity-70" />
           )}
         </button>
       </div>
@@ -133,7 +122,7 @@ export const CodeBlock = ({
             )}
           >
             <span className="flex items-center gap-1 text-xs opacity-70 transition-opacity hover:opacity-100">
-              <ChevronDownIcon className="h-3.5 w-3.5" />
+              <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
               Show all {lines} lines
             </span>
           </button>
@@ -145,7 +134,7 @@ export const CodeBlock = ({
           aria-expanded={true}
           className="flex w-full cursor-pointer items-center justify-center gap-1 border-t border-base-300 py-1.5 text-xs opacity-60 transition-opacity hover:opacity-100"
         >
-          <ChevronUpIcon className="h-3.5 w-3.5" />
+          <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
           Collapse
         </button>
       )}

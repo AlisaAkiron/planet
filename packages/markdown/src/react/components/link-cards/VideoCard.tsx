@@ -1,5 +1,6 @@
+import { Play } from 'lucide-react'
 import { useState } from 'react'
-import { BilibiliIcon, PlayIcon, YouTubeIcon } from './icons'
+import { BilibiliIcon, YouTubeIcon } from '../../icons'
 import type { CardPayload } from '../../../link-cards/types'
 import type { ComponentType } from 'react'
 
@@ -71,7 +72,11 @@ export const VideoCard = ({ card }: { card: CardPayload }) => {
       <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
       <span className="absolute inset-0 flex items-center justify-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/60 transition-transform group-hover:scale-110">
-          <PlayIcon className="h-8 w-8 pl-1 text-white" />
+          <Play
+            fill="currentColor"
+            aria-hidden="true"
+            className="h-8 w-8 pl-1 text-white"
+          />
         </span>
       </span>
       <span className="absolute right-0 bottom-0 left-0 flex items-center gap-2 p-4 text-white">

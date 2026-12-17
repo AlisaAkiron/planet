@@ -1,7 +1,7 @@
 import { CardRow } from './CardShell'
 import { ProfileCard } from './ProfileCard'
 import { VideoCard } from './VideoCard'
-import { YouTubeIcon } from './icons'
+import { YouTubeIcon } from '../../icons'
 import type { CardPayload } from '../../../link-cards/types'
 
 export const YouTubeCard = ({ card }: { card: CardPayload }) => {

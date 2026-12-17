@@ -1,5 +1,5 @@
+import { CircleDot, GitFork, GitPullRequest, Star } from 'lucide-react'
 import { cardLink } from './CardShell'
-import { ForkIcon, IssueIcon, PullRequestIcon, StarIcon } from './icons'
 import type { ReactNode } from 'react'
 import type { CardPayload } from '../../../link-cards/types'
 
@@ -47,10 +47,26 @@ export const RepoCard = ({
 }) => {
   const { url, meta } = card
   const stats = [
-    { icon: <StarIcon />, value: meta?.extra?.stars, label: 'stars' },
-    { icon: <ForkIcon />, value: meta?.extra?.forks, label: 'forks' },
-    { icon: <IssueIcon />, value: meta?.extra?.issues, label: 'issues' },
-    { icon: <PullRequestIcon />, value: meta?.extra?.prs, label: 'PRs' },
+    {
+      icon: <Star aria-hidden="true" className="h-4 w-4 shrink-0" />,
+      value: meta?.extra?.stars,
+      label: 'stars',
+    },
+    {
+      icon: <GitFork aria-hidden="true" className="h-4 w-4 shrink-0" />,
+      value: meta?.extra?.forks,
+      label: 'forks',
+    },
+    {
+      icon: <CircleDot aria-hidden="true" className="h-4 w-4 shrink-0" />,
+      value: meta?.extra?.issues,
+      label: 'issues',
+    },
+    {
+      icon: <GitPullRequest aria-hidden="true" className="h-4 w-4 shrink-0" />,
+      value: meta?.extra?.prs,
+      label: 'PRs',
+    },
   ].filter(stat => stat.value !== undefined)
 
   return (

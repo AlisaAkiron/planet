@@ -3,7 +3,7 @@ import { FileCard } from './FileCard'
 import { ProfileCard, detailsFromExtra, statsFromExtra } from './ProfileCard'
 import { RepoCard } from './RepoCard'
 import { StateBadge } from './StateBadge'
-import { GitHubIcon } from './icons'
+import { GitHubIcon } from '../../icons'
 import type { CardPayload } from '../../../link-cards/types'
 
 export const GitHubCard = ({ card }: { card: CardPayload }) => {

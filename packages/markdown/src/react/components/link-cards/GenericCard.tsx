@@ -1,5 +1,5 @@
+import { Link } from 'lucide-react'
 import { CardRow } from './CardShell'
-import { LinkIcon } from './icons'
 import type { CardPayload } from '../../../link-cards/types'
 
 export const GenericCard = ({ card }: { card: CardPayload }) => {
@@ -13,7 +13,7 @@ export const GenericCard = ({ card }: { card: CardPayload }) => {
   return (
     <CardRow
       href={url}
-      icon={<LinkIcon className="h-6 w-6 opacity-60" />}
+      icon={<Link aria-hidden="true" className="h-6 w-6 opacity-60" />}
       title={meta?.title ?? domain}
       subtitle={meta?.description ?? url}
     />

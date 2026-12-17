@@ -1,7 +1,7 @@
 import { CardRow } from './CardShell'
 import { ProfileCard, statsFromExtra } from './ProfileCard'
 import { VideoCard } from './VideoCard'
-import { BilibiliIcon } from './icons'
+import { BilibiliIcon } from '../../icons'
 import type { CardPayload } from '../../../link-cards/types'
 
 export const BilibiliCard = ({ card }: { card: CardPayload }) => {

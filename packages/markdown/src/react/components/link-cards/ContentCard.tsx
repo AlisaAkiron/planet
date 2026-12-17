@@ -1,6 +1,6 @@
+import { Play } from 'lucide-react'
 import { cn } from '../../cn'
 import { cardLink } from './CardShell'
-import { PlayIcon } from './icons'
 import type { ReactNode } from 'react'
 import type { CardMediaItem, CardPayload } from '../../../link-cards/types'
 
@@ -42,7 +42,11 @@ const Gallery = ({ media }: { media: CardMediaItem[] }) => {
           {item.type === 'video' && (
             <span className="absolute inset-0 flex items-center justify-center">
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/60">
-                <PlayIcon className="h-5 w-5 pl-0.5 text-white" />
+                <Play
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="h-5 w-5 pl-0.5 text-white"
+                />
               </span>
             </span>
           )}

@@ -1,6 +1,6 @@
 import { CardRow } from './CardShell'
 import { ContentCard } from './ContentCard'
-import { TelegramIcon } from './icons'
+import { TelegramIcon } from '../../icons'
 import type { CardPayload } from '../../../link-cards/types'
 
 export const TelegramCard = ({ card }: { card: CardPayload }) => {

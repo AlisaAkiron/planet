@@ -1,7 +1,7 @@
 import { CardRow } from './CardShell'
 import { ContentCard, mediaLabel } from './ContentCard'
 import { ProfileCard, detailsFromExtra, statsFromExtra } from './ProfileCard'
-import { XIcon } from './icons'
+import { XIcon } from '../../icons'
 import type { CardPayload } from '../../../link-cards/types'
 
 export const XCard = ({ card }: { card: CardPayload }) => {
