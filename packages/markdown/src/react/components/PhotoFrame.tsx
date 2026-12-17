@@ -109,6 +109,8 @@ export const PhotoFrame = ({
   const dialogRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [showingOriginal, setShowingOriginal] = useState(false)
+  const [loadingOriginal, setLoadingOriginal] = useState(false)
 
   const info = useMemo(() => parsePhotoPayload(photo), [photo])
   const placeholderUrl = useMemo(
@@ -221,8 +223,23 @@ export const PhotoFrame = ({
 
   const closeLightbox = useCallback(() => {
     setOpen(false)
+    setShowingOriginal(false)
+    setLoadingOriginal(false)
     triggerRef.current?.focus()
   }, [])
+
+  const toggleOriginal = () => {
+    if (!originalUrl) return
+    if (showingOriginal) {
+      setShowingOriginal(false)
+      setLoadingOriginal(false)
+      return
+    }
+    setShowingOriginal(true)
+    if (originalUrl !== displaySrc) {
+      setLoadingOriginal(true)
+    }
+  }
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return
@@ -253,6 +270,17 @@ export const PhotoFrame = ({
     inlineWidth && inlineHeight
       ? { aspectRatio: `${inlineWidth} / ${inlineHeight}` }
       : undefined
+
+  const activeLightboxSrc =
+    showingOriginal && originalUrl ? originalUrl : displaySrc
+  const activeLightboxWidth =
+    showingOriginal && originalUrl
+      ? (parseDimension(info?.width ?? undefined) ?? displayWidth)
+      : displayWidth
+  const activeLightboxHeight =
+    showingOriginal && originalUrl
+      ? (parseDimension(info?.height ?? undefined) ?? displayHeight)
+      : displayHeight
 
   const lightbox =
     typeof document !== 'undefined' &&
@@ -298,15 +326,40 @@ export const PhotoFrame = ({
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {originalUrl && (
-                  <a
-                    href={originalUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-medium text-neutral-100 transition-colors hover:bg-white/20"
-                  >
-                    Original
-                    <ExternalIcon className="h-3 w-3" />
-                  </a>
+                  <>
+                    <button
+                      type="button"
+                      onClick={toggleOriginal}
+                      aria-pressed={showingOriginal}
+                      title={
+                        info?.width && info?.height
+                          ? `${info.width}×${info.height}`
+                          : undefined
+                      }
+                      className={cn(
+                        'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors',
+                        showingOriginal
+                          ? 'border-amber-300/45 bg-amber-400/20 text-amber-100 hover:bg-amber-400/30'
+                          : 'border-white/15 bg-white/10 text-neutral-100 hover:bg-white/20',
+                      )}
+                    >
+                      {loadingOriginal
+                        ? 'Loading original…'
+                        : showingOriginal
+                          ? 'Showing original'
+                          : 'Show original'}
+                    </button>
+                    <a
+                      href={originalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="Open original in new tab"
+                      title="Open original in new tab"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-neutral-100 transition-colors hover:bg-white/20"
+                    >
+                      <ExternalIcon className="h-3.5 w-3.5" />
+                    </a>
+                  </>
                 )}
                 <button
                   type="button"
@@ -322,10 +375,12 @@ export const PhotoFrame = ({
             {/* Photograph canvas */}
             <div className="pointer-events-none relative z-10 flex min-h-0 flex-1 items-center justify-center py-4">
               <m.img
-                src={displaySrc}
+                src={activeLightboxSrc}
                 alt={alt || primaryTitle}
-                width={displayWidth}
-                height={displayHeight}
+                width={activeLightboxWidth}
+                height={activeLightboxHeight}
+                onLoad={() => setLoadingOriginal(false)}
+                onError={() => setLoadingOriginal(false)}
                 className="pointer-events-auto max-h-[78vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
