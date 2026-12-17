@@ -267,7 +267,7 @@
 }
 /* Image titles render as captions (rehype-image-figure); images are
    centered, so captions follow suit */
-.markdown-body figure > figcaption {
+.markdown-body figure:not(.photo-frame) > figcaption {
   text-align: center;
 }
 

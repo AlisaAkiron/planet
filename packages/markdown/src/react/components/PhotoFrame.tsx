@@ -1,5 +1,12 @@
 import { AnimatePresence, m } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '../cn'
 import { thumbhashToDataUrl } from '../thumbhash'
@@ -26,6 +33,8 @@ export interface PhotoFrameProps {
   inline?: boolean | string
   variant?: 'display' | 'thumb'
 }
+
+type OriginalStatus = 'idle' | 'loading' | 'loaded' | 'error'
 
 const CameraIcon = ({ className }: { className?: string }) => (
   <svg
@@ -108,10 +117,10 @@ export const PhotoFrame = ({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
+  const originalLoadGenRef = useRef(0)
   const [open, setOpen] = useState(false)
   const [loaded, setLoaded] = useState(false)
-  const [showingOriginal, setShowingOriginal] = useState(false)
-  const [loadingOriginal, setLoadingOriginal] = useState(false)
+  const [originalStatus, setOriginalStatus] = useState<OriginalStatus>('idle')
 
   const info = useMemo(() => parsePhotoPayload(photo), [photo])
   const placeholderUrl = useMemo(
@@ -223,24 +232,45 @@ export const PhotoFrame = ({
     }
   }, [])
 
+  useEffect(
+    () => () => {
+      originalLoadGenRef.current += 1
+    },
+    [],
+  )
+
   const closeLightbox = useCallback(() => {
+    originalLoadGenRef.current += 1
     setOpen(false)
-    setShowingOriginal(false)
-    setLoadingOriginal(false)
+    setOriginalStatus('idle')
     triggerRef.current?.focus()
   }, [])
 
   const toggleOriginal = () => {
     if (!originalUrl) return
-    if (showingOriginal) {
-      setShowingOriginal(false)
-      setLoadingOriginal(false)
+    if (originalStatus === 'loaded' || originalStatus === 'loading') {
+      originalLoadGenRef.current += 1
+      setOriginalStatus('idle')
       return
     }
-    setShowingOriginal(true)
-    if (originalUrl !== displaySrc) {
-      setLoadingOriginal(true)
+    if (originalUrl === displaySrc) {
+      setOriginalStatus('loaded')
+      return
     }
+    const gen = ++originalLoadGenRef.current
+    setOriginalStatus('loading')
+    const loader = new Image()
+    loader.onload = () => {
+      if (originalLoadGenRef.current === gen) {
+        setOriginalStatus('loaded')
+      }
+    }
+    loader.onerror = () => {
+      if (originalLoadGenRef.current === gen) {
+        setOriginalStatus('error')
+      }
+    }
+    loader.src = originalUrl
   }
 
   useEffect(() => {
@@ -273,6 +303,7 @@ export const PhotoFrame = ({
       ? { aspectRatio: `${inlineWidth} / ${inlineHeight}` }
       : undefined
 
+  const showingOriginal = originalStatus === 'loaded'
   const activeLightboxSrc =
     showingOriginal && originalUrl ? originalUrl : displaySrc
   const activeLightboxWidth =
@@ -283,6 +314,23 @@ export const PhotoFrame = ({
     showingOriginal && originalUrl
       ? (parseDimension(info?.height ?? undefined) ?? displayHeight)
       : displayHeight
+
+  const primaryGearLabel = camera || lens
+  const lightboxAttributionItems = [
+    camera && lens ? lens : '',
+    artistLabel,
+    locationName,
+    takenDate,
+  ].filter(Boolean)
+  const lightboxSpecItems = [
+    focalVerbose,
+    aperture,
+    shutter,
+    iso,
+    photoMeta?.exposureProgram,
+    photoMeta?.meteringMode,
+    info?.width && info?.height ? `${info.width}×${info.height}` : null,
+  ].filter((item): item is string => Boolean(item))
 
   const lightbox =
     typeof document !== 'undefined' &&
@@ -308,10 +356,10 @@ export const PhotoFrame = ({
             />
 
             {/* Header bar */}
-            <div className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
+            <div className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-3 sm:gap-4">
               <div className="flex min-w-0 items-center gap-2.5">
                 {(primaryTitle || alt) && (
-                  <p className="truncate text-sm font-medium text-neutral-100">
+                  <p className="hidden truncate text-sm font-medium text-neutral-100 sm:block">
                     {primaryTitle || alt}
                   </p>
                 )}
@@ -334,24 +382,46 @@ export const PhotoFrame = ({
                       onClick={toggleOriginal}
                       aria-pressed={showingOriginal}
                       title={
-                        info?.width && info?.height
-                          ? `${info.width}×${info.height}`
-                          : undefined
+                        originalStatus === 'error'
+                          ? 'Failed to load original — click to retry or use open in new tab'
+                          : info?.width && info?.height
+                            ? `${info.width}×${info.height}`
+                            : undefined
                       }
                       className={cn(
-                        'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors',
-                        showingOriginal
-                          ? 'border-amber-300/45 bg-amber-400/20 text-amber-100 hover:bg-amber-400/30'
-                          : 'border-white/15 bg-white/10 text-neutral-100 hover:bg-white/20',
+                        'inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors',
+                        originalStatus === 'error'
+                          ? 'border-rose-400/45 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30'
+                          : showingOriginal
+                            ? 'border-amber-300/45 bg-amber-400/20 text-amber-100 hover:bg-amber-400/30'
+                            : 'border-white/15 bg-white/10 text-neutral-100 hover:bg-white/20',
                       )}
                     >
-                      {loadingOriginal
-                        ? 'Loading original…'
-                        : showingOriginal
-                          ? 'Showing original'
-                          : originalSizeLabel
-                            ? `Show original (${originalSizeLabel})`
-                            : 'Show original'}
+                      {originalStatus === 'loading' ? (
+                        <>
+                          <span className="sm:hidden">Loading…</span>
+                          <span className="hidden sm:inline">
+                            Loading original…
+                          </span>
+                        </>
+                      ) : showingOriginal ? (
+                        <>
+                          <span className="sm:hidden">Original</span>
+                          <span className="hidden sm:inline">
+                            Showing original
+                          </span>
+                        </>
+                      ) : originalStatus === 'error' ? (
+                        'Failed · retry'
+                      ) : (
+                        <>
+                          <span className="hidden sm:inline">
+                            Show original
+                          </span>
+                          <span className="sm:hidden">Original</span>
+                          {originalSizeLabel ? ` (${originalSizeLabel})` : ''}
+                        </>
+                      )}
                     </button>
                     <a
                       href={originalUrl}
@@ -377,15 +447,13 @@ export const PhotoFrame = ({
             </div>
 
             {/* Photograph canvas */}
-            <div className="pointer-events-none relative z-10 flex min-h-0 flex-1 items-center justify-center py-4">
+            <div className="pointer-events-none relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-hidden py-3 sm:py-4">
               <m.img
                 src={activeLightboxSrc}
                 alt={alt || primaryTitle}
                 width={activeLightboxWidth}
                 height={activeLightboxHeight}
-                onLoad={() => setLoadingOriginal(false)}
-                onError={() => setLoadingOriginal(false)}
-                className="pointer-events-auto max-h-[78vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
+                className="pointer-events-auto h-auto w-auto max-h-full max-w-full rounded-lg object-contain shadow-2xl"
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.97 }}
@@ -394,40 +462,54 @@ export const PhotoFrame = ({
             </div>
 
             {/* Bottom EXIF bar */}
-            <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/10 pt-3 text-xs text-neutral-300">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {camera && (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-neutral-100">
-                    <CameraIcon className="h-3.5 w-3.5 opacity-80" />
-                    {camera}
-                  </span>
+            <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col gap-2 border-t border-white/10 pt-3 text-xs text-neutral-300">
+              {(primaryTitle || alt) && (
+                <div className="flex items-center justify-between gap-2 sm:hidden">
+                  <p className="text-sm font-medium text-neutral-100">
+                    {primaryTitle || alt}
+                  </p>
+                  {photoMeta?.colorSpace && (
+                    <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] text-neutral-300">
+                      {photoMeta.colorSpace}
+                    </span>
+                  )}
+                </div>
+              )}
+              <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6 sm:gap-y-2">
+                {(primaryGearLabel || lightboxAttributionItems.length > 0) && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    {primaryGearLabel && (
+                      <span className="inline-flex items-center gap-1.5 font-medium text-neutral-100">
+                        <CameraIcon className="h-3.5 w-3.5 opacity-80" />
+                        {primaryGearLabel}
+                      </span>
+                    )}
+                    {lightboxAttributionItems.map((item, idx) => (
+                      <Fragment key={`${idx}-${item}`}>
+                        {(primaryGearLabel || idx > 0) && (
+                          <span aria-hidden="true" className="text-neutral-600">
+                            ·
+                          </span>
+                        )}
+                        <span className="text-neutral-400">{item}</span>
+                      </Fragment>
+                    ))}
+                  </div>
                 )}
-                {lens && <span className="text-neutral-400">{lens}</span>}
-                {artistLabel && (
-                  <span className="text-neutral-400">{artistLabel}</span>
+                {lightboxSpecItems.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[11px] tabular-nums text-neutral-300">
+                    {lightboxSpecItems.map((item, idx) => (
+                      <Fragment key={`${idx}-${item}`}>
+                        {idx > 0 && (
+                          <span aria-hidden="true" className="text-neutral-600">
+                            ·
+                          </span>
+                        )}
+                        <span>{item}</span>
+                      </Fragment>
+                    ))}
+                  </div>
                 )}
-                {sublineParts.length > 0 && (
-                  <span className="text-neutral-400">
-                    {sublineParts.join(' · ')}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-neutral-300">
-                {[
-                  focalVerbose,
-                  aperture,
-                  shutter,
-                  iso,
-                  photoMeta?.exposureProgram,
-                  photoMeta?.meteringMode,
-                  info?.width && info?.height
-                    ? `${info.width}×${info.height}`
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .map((item, idx) => (
-                    <span key={`${idx}-${item}`}>{item}</span>
-                  ))}
               </div>
             </div>
           </m.div>
@@ -543,7 +625,7 @@ export const PhotoFrame = ({
           )}
         </button>
         {hasFooter && (
-          <figcaption className="flex flex-col gap-2 border-t border-base-300/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <figcaption className="flex flex-col gap-2.5 border-t border-base-300/80 px-4 py-3 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div className="min-w-0">
               {primaryTitle && (
                 <p className="text-sm font-medium text-base-content">
@@ -562,9 +644,9 @@ export const PhotoFrame = ({
               )}
             </div>
             {(cameraLine || exposureParts.length > 0) && (
-              <div className="flex shrink-0 flex-col items-start gap-0.5 text-left font-mono text-xs tabular-nums text-base-content/70 sm:items-end sm:text-right">
+              <div className="flex min-w-0 flex-col items-start gap-0.5 text-left font-mono text-xs tabular-nums text-base-content/70 sm:shrink-0 sm:items-end sm:text-right">
                 {cameraLine && (
-                  <span className="inline-flex items-center gap-1.5 font-sans text-xs text-base-content/80">
+                  <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 font-sans text-xs text-base-content/80">
                     <CameraIcon className="h-3.5 w-3.5 opacity-65" />
                     {cameraLine}
                   </span>
