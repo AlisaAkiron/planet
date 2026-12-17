@@ -23,6 +23,7 @@ export interface PhotoFrameProps {
   thumbhash?: string
   photo?: string
   inline?: boolean | string
+  variant?: 'display' | 'thumb'
 }
 
 const CameraIcon = ({ className }: { className?: string }) => (
@@ -87,9 +88,10 @@ const parseDimension = (value?: number | string): number | undefined => {
 
 /**
  * Gallery frame for photographs (promoted from standalone markdown images via
- * rehype-media-meta). Renders ThumbHash blur-up, an HDR badge when applicable,
- * camera/lens & exposure metadata below the frame, and a full-resolution gallery
- * lightbox on click.
+ * rehype-media-meta). Supports thumbnail variants (`variant="thumb"` or
+ * responsive `srcSet`), ThumbHash blur-up, an HDR badge when applicable,
+ * camera/lens & exposure metadata below the frame, balanced portrait framing,
+ * and a full-resolution gallery lightbox on click.
  */
 export const PhotoFrame = ({
   src,
@@ -100,6 +102,7 @@ export const PhotoFrame = ({
   thumbhash,
   photo,
   inline,
+  variant = 'display',
 }: PhotoFrameProps) => {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
@@ -113,24 +116,46 @@ export const PhotoFrame = ({
     [thumbhash, info?.thumbhash],
   )
 
-  const resolvedSrc = src || info?.variants?.display?.url || info?.url || ''
-  const resolvedWidth =
-    parseDimension(width) ??
-    info?.variants?.display?.width ??
-    info?.width ??
-    undefined
-  const resolvedHeight =
+  const thumbVariant = info?.variants?.thumb
+  const displayVariant = info?.variants?.display
+  const displaySrc = displayVariant?.url || src || info?.url || ''
+  const displayWidth =
+    parseDimension(width) ?? displayVariant?.width ?? info?.width ?? undefined
+  const displayHeight =
     parseDimension(height) ??
-    info?.variants?.display?.height ??
+    displayVariant?.height ??
     info?.height ??
     undefined
+
+  const useThumbOnly = variant === 'thumb' && Boolean(thumbVariant?.url)
+  const inlineSrc = useThumbOnly ? thumbVariant!.url : displaySrc
+  const inlineWidth = useThumbOnly ? thumbVariant!.width : displayWidth
+  const inlineHeight = useThumbOnly ? thumbVariant!.height : displayHeight
+
+  const isHdr = isHdrPhoto(info)
+  const hdrLabel = formatHdrLabel(info?.photo?.hdrType)
+
+  const responsiveSrcSet =
+    !useThumbOnly &&
+    !isHdr &&
+    thumbVariant?.url &&
+    displayVariant?.url &&
+    thumbVariant.url !== displayVariant.url
+      ? `${thumbVariant.url} ${thumbVariant.width}w, ${displayVariant.url} ${displayVariant.width}w`
+      : undefined
+
+  const hdrThumbPreviewUrl =
+    !useThumbOnly &&
+    isHdr &&
+    thumbVariant?.url &&
+    thumbVariant.url !== inlineSrc
+      ? thumbVariant.url
+      : undefined
+
   const originalUrl =
-    info?.url && info.url !== resolvedSrc ? info.url : info?.url
+    info?.url && info.url !== displaySrc ? info.url : info?.url
 
   const photoMeta = info?.photo
-  const isHdr = isHdrPhoto(info)
-  const hdrLabel = formatHdrLabel(photoMeta?.hdrType)
-
   const primaryTitle =
     title?.trim() ||
     photoMeta?.title?.trim() ||
@@ -164,6 +189,15 @@ export const PhotoFrame = ({
     typeof photoMeta?.iso === 'number' && photoMeta.iso > 0
       ? `ISO ${photoMeta.iso}`
       : null
+
+  const artistLabel = photoMeta?.artist?.trim()
+    ? photoMeta.copyright?.trim() &&
+      photoMeta.copyright.trim() !== photoMeta.artist.trim()
+      ? `${photoMeta.artist.trim()} · © ${photoMeta.copyright.trim()}`
+      : `© ${photoMeta.artist.trim()}`
+    : photoMeta?.copyright?.trim()
+      ? `© ${photoMeta.copyright.trim()}`
+      : ''
 
   const exposureParts = [focalCompact, aperture, shutter, iso].filter(
     (part): part is string => Boolean(part),
@@ -209,12 +243,15 @@ export const PhotoFrame = ({
     }
   }, [open, closeLightbox])
 
-  if (!resolvedSrc) return null
+  if (!inlineSrc) return null
 
   const isInline = Boolean(inline)
+  const isPortrait = Boolean(
+    inlineWidth && inlineHeight && inlineHeight > inlineWidth,
+  )
   const aspectStyle =
-    resolvedWidth && resolvedHeight
-      ? { aspectRatio: `${resolvedWidth} / ${resolvedHeight}` }
+    inlineWidth && inlineHeight
+      ? { aspectRatio: `${inlineWidth} / ${inlineHeight}` }
       : undefined
 
   const lightbox =
@@ -285,10 +322,10 @@ export const PhotoFrame = ({
             {/* Photograph canvas */}
             <div className="pointer-events-none relative z-10 flex min-h-0 flex-1 items-center justify-center py-4">
               <m.img
-                src={resolvedSrc}
+                src={displaySrc}
                 alt={alt || primaryTitle}
-                width={resolvedWidth}
-                height={resolvedHeight}
+                width={displayWidth}
+                height={displayHeight}
                 className="pointer-events-auto max-h-[78vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -307,6 +344,9 @@ export const PhotoFrame = ({
                   </span>
                 )}
                 {lens && <span className="text-neutral-400">{lens}</span>}
+                {artistLabel && (
+                  <span className="text-neutral-400">{artistLabel}</span>
+                )}
                 {sublineParts.length > 0 && (
                   <span className="text-neutral-400">
                     {sublineParts.join(' · ')}
@@ -349,10 +389,14 @@ export const PhotoFrame = ({
         >
           <img
             ref={imgRef}
-            src={resolvedSrc}
+            src={inlineSrc}
+            srcSet={responsiveSrcSet}
+            sizes={
+              responsiveSrcSet ? '(max-width: 640px) 100vw, 768px' : undefined
+            }
             alt={alt}
-            width={resolvedWidth}
-            height={resolvedHeight}
+            width={inlineWidth}
+            height={inlineHeight}
             onLoad={() => setLoaded(true)}
             onError={() => setLoaded(true)}
             className={cn(
@@ -377,7 +421,13 @@ export const PhotoFrame = ({
 
   return (
     <>
-      <figure className="photo-frame not-prose my-8 overflow-hidden rounded-2xl border border-base-300 bg-base-200/50">
+      <figure
+        className={cn(
+          'photo-frame not-prose my-8 overflow-hidden rounded-2xl border border-base-300 bg-base-200/50',
+          isPortrait && 'mx-auto',
+        )}
+        style={isPortrait ? { maxWidth: 'min(100%, 34rem)' } : undefined}
+      >
         <button
           ref={triggerRef}
           type="button"
@@ -398,19 +448,33 @@ export const PhotoFrame = ({
               className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover blur-sm"
             />
           )}
+          {hdrThumbPreviewUrl && !loaded && (
+            <img
+              src={hdrThumbPreviewUrl}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            />
+          )}
           <img
             ref={imgRef}
-            src={resolvedSrc}
+            src={inlineSrc}
+            srcSet={responsiveSrcSet}
+            sizes={
+              responsiveSrcSet ? '(max-width: 640px) 100vw, 768px' : undefined
+            }
             alt={alt}
-            width={resolvedWidth}
-            height={resolvedHeight}
+            width={inlineWidth}
+            height={inlineHeight}
             loading="lazy"
             decoding="async"
             onLoad={() => setLoaded(true)}
             onError={() => setLoaded(true)}
             className={cn(
               'relative block h-auto w-full object-cover transition-[opacity,transform] duration-500 ease-out group-hover:scale-[1.01] motion-reduce:transition-none motion-reduce:group-hover:scale-100',
-              placeholderUrl && !loaded ? 'opacity-0' : 'opacity-100',
+              (placeholderUrl || hdrThumbPreviewUrl) && !loaded
+                ? 'opacity-0'
+                : 'opacity-100',
             )}
           />
           {isHdr && (

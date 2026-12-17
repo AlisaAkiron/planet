@@ -804,7 +804,9 @@ This section heading itself uses setext (`---` underline) syntax.
 
 ### Photos 摄影照片
 
-![Shibuya Twilight](https://r2.alisaqaq.moe/branding/bg-01.webp?demo=photo 'Shibuya Twilight')
+![Landscape photo demo](/test-fixtures/photos/dsc00488-display.webp 'DSC00488 · Landscape')
+
+![Portrait photo demo](/test-fixtures/photos/portrait-display.webp '3:4 Portrait · 105mm f/4')
 
 ### Overflow 溢出
 
