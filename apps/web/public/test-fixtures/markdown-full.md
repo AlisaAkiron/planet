@@ -804,9 +804,9 @@ This section heading itself uses setext (`---` underline) syntax.
 
 ### Photos 摄影照片
 
-![Landscape photo demo](/test-fixtures/photos/dsc00488-display.webp 'DSC00488 · Landscape')
+![Landscape photo demo](https://r2.alisaqaq.moe/public/test-fixtures/photos/dsc00488-thumb.webp 'DSC00488 · Landscape')
 
-![Portrait photo demo](/test-fixtures/photos/portrait-display.webp '3:4 Portrait · 105mm f/4')
+![Portrait photo demo](https://r2.alisaqaq.moe/public/test-fixtures/photos/portrait-thumb.webp '3:4 Portrait · 105mm f/4')
 
 ### Overflow 溢出
 
