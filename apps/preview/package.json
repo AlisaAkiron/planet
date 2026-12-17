@@ -24,7 +24,7 @@
     "misans": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "srvx": "^1.0.9"
+    "srvx": "^1.0.10"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "catalog:",

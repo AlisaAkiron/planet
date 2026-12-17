@@ -8,8 +8,8 @@
     "dev": "vite dev --port 5173",
     "build": "vite build && tsc -b --noEmit",
     "preview": "vite preview",
-    "deploy": "pnpm build && wrangler deploy",
-    "cf-typegen": "wrangler types --include-env false",
+    "deploy": "pnpm build && cf deploy --prebuilt",
+    "cf-typegen": "cf workers types",
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
@@ -28,16 +28,16 @@
     "tailwind-merge": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.2",
+    "@cloudflare/vite-plugin": "^2.1.1",
     "@tailwindcss/postcss": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "cf": "^1.1.0",
     "postcss": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "vite": "catalog:",
-    "wrangler": "^4.173.0"
+    "vite": "catalog:"
   }
 }

@@ -15,8 +15,8 @@
     "format": "oxfmt --write ."
   },
   "devDependencies": {
-    "oxfmt": "^0.82.0",
-    "oxlint": "^1.97.0"
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0"
   },
-  "packageManager": "pnpm@11.11.0"
+  "packageManager": "pnpm@12.29.0"
 }
