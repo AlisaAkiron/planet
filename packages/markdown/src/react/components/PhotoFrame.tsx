@@ -14,14 +14,19 @@ import { thumbhashToDataUrl } from '../thumbhash'
 import {
   formatAperture,
   formatCameraName,
+  formatExposureProgramTooltip,
   formatFileSize,
   formatFocalLength,
+  formatFocalLengthTooltip,
   formatHdrLabel,
+  formatMeteringModeTooltip,
+  formatResolutionTooltip,
   formatShutter,
   formatTakenDate,
   isHdrPhoto,
   parsePhotoPayload,
 } from './photo-exif'
+import type { ReactNode } from 'react'
 
 export interface PhotoFrameProps {
   src?: string
@@ -36,6 +41,34 @@ export interface PhotoFrameProps {
 }
 
 type OriginalStatus = 'idle' | 'loading' | 'loaded' | 'error'
+
+interface ExifMetaItem {
+  label: string
+  tip: string
+}
+
+const ExifHint = ({
+  tip,
+  placement = 'top',
+  className,
+  children,
+}: {
+  tip: string
+  placement?: 'top' | 'bottom'
+  className?: string
+  children: ReactNode
+}) => (
+  <span
+    data-tip={tip}
+    className={cn(
+      'tooltip cursor-help before:font-sans before:text-xs before:font-normal before:whitespace-nowrap',
+      placement === 'bottom' ? 'tooltip-bottom' : 'tooltip-top',
+      className,
+    )}
+  >
+    {children}
+  </span>
+)
 
 const parseDimension = (value?: number | string): number | undefined => {
   if (typeof value === 'number') {
@@ -164,18 +197,47 @@ export const PhotoFrame = ({
       ? `© ${photoMeta.copyright.trim()}`
       : ''
 
-  const exposureParts = [focalCompact, aperture, shutter, iso].filter(
-    (part): part is string => Boolean(part),
-  )
-  const cameraLine = [camera, lens].filter(Boolean).join(' · ')
-  const sublineParts = [locationName, takenDate].filter(Boolean)
+  const artistTip = photoMeta?.artist?.trim()
+    ? photoMeta.copyright?.trim() &&
+      photoMeta.copyright.trim() !== photoMeta.artist.trim()
+      ? '作者与版权'
+      : '作者'
+    : photoMeta?.copyright?.trim()
+      ? '版权'
+      : ''
+
+  const sublineItems: ExifMetaItem[] = [
+    locationName ? { label: locationName, tip: '拍摄地点' } : null,
+    takenDate ? { label: takenDate, tip: '拍摄日期' } : null,
+  ].filter((item): item is ExifMetaItem => Boolean(item))
+
+  const gearItems: ExifMetaItem[] = [
+    camera ? { label: camera, tip: '相机' } : null,
+    lens ? { label: lens, tip: '镜头' } : null,
+  ].filter((item): item is ExifMetaItem => Boolean(item))
+
+  const exposureItems: ExifMetaItem[] = [
+    focalCompact
+      ? {
+          label: focalCompact,
+          tip: formatFocalLengthTooltip(
+            photoMeta?.focalLengthMm,
+            photoMeta?.focalLength35mm,
+            false,
+          ),
+        }
+      : null,
+    aperture ? { label: aperture, tip: '光圈' } : null,
+    shutter ? { label: shutter, tip: '快门速度' } : null,
+    iso ? { label: iso, tip: '感光度（ISO）' } : null,
+  ].filter((item): item is ExifMetaItem => Boolean(item))
 
   const hasFooter = Boolean(
     primaryTitle ||
     secondaryCaption ||
-    sublineParts.length > 0 ||
-    cameraLine ||
-    exposureParts.length > 0,
+    sublineItems.length > 0 ||
+    gearItems.length > 0 ||
+    exposureItems.length > 0,
   )
 
   useEffect(() => {
@@ -267,22 +329,46 @@ export const PhotoFrame = ({
       ? (parseDimension(info?.height ?? undefined) ?? displayHeight)
       : displayHeight
 
-  const primaryGearLabel = camera || lens
-  const lightboxAttributionItems = [
-    camera && lens ? lens : '',
-    artistLabel,
-    locationName,
-    takenDate,
-  ].filter(Boolean)
-  const lightboxSpecItems = [
-    focalVerbose,
-    aperture,
-    shutter,
-    iso,
-    photoMeta?.exposureProgram,
-    photoMeta?.meteringMode,
-    info?.width && info?.height ? `${info.width}×${info.height}` : null,
-  ].filter((item): item is string => Boolean(item))
+  const primaryGear = gearItems[0] ?? null
+  const lightboxAttributionItems: ExifMetaItem[] = [
+    camera && lens ? { label: lens, tip: '镜头' } : null,
+    artistLabel ? { label: artistLabel, tip: artistTip } : null,
+    locationName ? { label: locationName, tip: '拍摄地点' } : null,
+    takenDate ? { label: takenDate, tip: '拍摄日期' } : null,
+  ].filter((item): item is ExifMetaItem => Boolean(item))
+  const lightboxSpecItems: ExifMetaItem[] = [
+    focalVerbose
+      ? {
+          label: focalVerbose,
+          tip: formatFocalLengthTooltip(
+            photoMeta?.focalLengthMm,
+            photoMeta?.focalLength35mm,
+            true,
+          ),
+        }
+      : null,
+    aperture ? { label: aperture, tip: '光圈' } : null,
+    shutter ? { label: shutter, tip: '快门速度' } : null,
+    iso ? { label: iso, tip: '感光度（ISO）' } : null,
+    photoMeta?.exposureProgram
+      ? {
+          label: photoMeta.exposureProgram,
+          tip: formatExposureProgramTooltip(photoMeta.exposureProgram),
+        }
+      : null,
+    photoMeta?.meteringMode
+      ? {
+          label: photoMeta.meteringMode,
+          tip: formatMeteringModeTooltip(photoMeta.meteringMode),
+        }
+      : null,
+    info?.width && info?.height
+      ? {
+          label: `${info.width}×${info.height}`,
+          tip: formatResolutionTooltip(info.width, info.height),
+        }
+      : null,
+  ].filter((item): item is ExifMetaItem => Boolean(item))
 
   const lightbox =
     typeof document !== 'undefined' &&
@@ -308,7 +394,7 @@ export const PhotoFrame = ({
             />
 
             {/* Header bar */}
-            <div className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-3 sm:gap-4">
+            <div className="relative z-20 mx-auto flex w-full max-w-6xl items-center justify-between gap-3 sm:gap-4">
               <div className="flex min-w-0 items-center gap-2.5">
                 {(primaryTitle || alt) && (
                   <p className="hidden truncate text-sm font-medium text-neutral-100 sm:block">
@@ -316,14 +402,28 @@ export const PhotoFrame = ({
                   </p>
                 )}
                 {isHdr && (
-                  <span className="shrink-0 rounded-full border border-amber-300/35 bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-amber-200 uppercase">
-                    {hdrLabel ?? 'HDR'}
-                  </span>
+                  <ExifHint
+                    tip={
+                      hdrLabel ? `高动态范围：${hdrLabel}` : '高动态范围（HDR）'
+                    }
+                    placement="bottom"
+                    className="shrink-0"
+                  >
+                    <span className="inline-block rounded-full border border-amber-300/35 bg-amber-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-amber-200 uppercase">
+                      {hdrLabel ?? 'HDR'}
+                    </span>
+                  </ExifHint>
                 )}
                 {photoMeta?.colorSpace && (
-                  <span className="hidden shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] text-neutral-300 sm:inline-block">
-                    {photoMeta.colorSpace}
-                  </span>
+                  <ExifHint
+                    tip="色彩空间"
+                    placement="bottom"
+                    className="hidden shrink-0 sm:inline-block"
+                  >
+                    <span className="inline-block rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] text-neutral-300">
+                      {photoMeta.colorSpace}
+                    </span>
+                  </ExifHint>
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -418,40 +518,46 @@ export const PhotoFrame = ({
             </div>
 
             {/* Bottom EXIF bar */}
-            <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col gap-2 border-t border-white/10 pt-3 text-xs text-neutral-300">
+            <div className="relative z-20 mx-auto flex w-full max-w-5xl flex-col gap-2 border-t border-white/10 pt-3 text-xs text-neutral-300">
               {(primaryTitle || alt) && (
                 <div className="flex items-center justify-between gap-2 sm:hidden">
                   <p className="text-sm font-medium text-neutral-100">
                     {primaryTitle || alt}
                   </p>
                   {photoMeta?.colorSpace && (
-                    <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] text-neutral-300">
-                      {photoMeta.colorSpace}
-                    </span>
+                    <ExifHint tip="色彩空间" className="shrink-0">
+                      <span className="inline-block rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] text-neutral-300">
+                        {photoMeta.colorSpace}
+                      </span>
+                    </ExifHint>
                   )}
                 </div>
               )}
               <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6 sm:gap-y-2">
-                {(primaryGearLabel || lightboxAttributionItems.length > 0) && (
+                {(primaryGear || lightboxAttributionItems.length > 0) && (
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {primaryGearLabel && (
-                      <span className="inline-flex items-center gap-1.5 font-medium text-neutral-100">
-                        <Camera
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                          className="h-3.5 w-3.5 shrink-0 opacity-80"
-                        />
-                        {primaryGearLabel}
-                      </span>
+                    {primaryGear && (
+                      <ExifHint tip={primaryGear.tip}>
+                        <span className="inline-flex items-center gap-1.5 font-medium text-neutral-100">
+                          <Camera
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 opacity-80"
+                          />
+                          {primaryGear.label}
+                        </span>
+                      </ExifHint>
                     )}
                     {lightboxAttributionItems.map((item, idx) => (
-                      <Fragment key={`${idx}-${item}`}>
-                        {(primaryGearLabel || idx > 0) && (
+                      <Fragment key={`${idx}-${item.label}`}>
+                        {(primaryGear || idx > 0) && (
                           <span aria-hidden="true" className="text-neutral-600">
                             ·
                           </span>
                         )}
-                        <span className="text-neutral-400">{item}</span>
+                        <ExifHint tip={item.tip}>
+                          <span className="text-neutral-400">{item.label}</span>
+                        </ExifHint>
                       </Fragment>
                     ))}
                   </div>
@@ -459,13 +565,15 @@ export const PhotoFrame = ({
                 {lightboxSpecItems.length > 0 && (
                   <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[11px] tabular-nums text-neutral-300">
                     {lightboxSpecItems.map((item, idx) => (
-                      <Fragment key={`${idx}-${item}`}>
+                      <Fragment key={`${idx}-${item.label}`}>
                         {idx > 0 && (
                           <span aria-hidden="true" className="text-neutral-600">
                             ·
                           </span>
                         )}
-                        <span>{item}</span>
+                        <ExifHint tip={item.tip}>
+                          <span>{item.label}</span>
+                        </ExifHint>
                       </Fragment>
                     ))}
                   </div>
@@ -524,7 +632,7 @@ export const PhotoFrame = ({
     <>
       <figure
         className={cn(
-          'photo-frame not-prose my-8 overflow-hidden rounded-2xl border border-base-300 bg-base-200/50',
+          'photo-frame not-prose my-8 rounded-2xl border border-base-300 bg-base-200/50',
           isPortrait && 'mx-auto',
         )}
         style={isPortrait ? { maxWidth: 'min(100%, 34rem)' } : undefined}
@@ -538,7 +646,12 @@ export const PhotoFrame = ({
               ? `Inspect photo: ${primaryTitle || alt}`
               : 'Inspect photo'
           }
-          className="group relative block w-full cursor-zoom-in overflow-hidden bg-base-300/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className={cn(
+            'group relative block w-full cursor-zoom-in overflow-hidden bg-base-300/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+            hasFooter
+              ? 'rounded-t-[calc(1rem-1px)]'
+              : 'rounded-[calc(1rem-1px)]',
+          )}
           style={aspectStyle}
         >
           {placeholderUrl && !loaded && (
@@ -585,7 +698,7 @@ export const PhotoFrame = ({
           )}
         </button>
         {hasFooter && (
-          <figcaption className="flex flex-col gap-2.5 border-t border-base-300/80 px-4 py-3 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <figcaption className="flex flex-col gap-2.5 rounded-b-2xl border-t border-base-300/80 px-4 py-3 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div className="min-w-0">
               {primaryTitle && (
                 <p className="text-sm font-medium text-base-content">
@@ -597,26 +710,49 @@ export const PhotoFrame = ({
                   {secondaryCaption}
                 </p>
               )}
-              {sublineParts.length > 0 && (
-                <p className="mt-0.5 text-xs text-base-content/60">
-                  {sublineParts.join(' · ')}
+              {sublineItems.length > 0 && (
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-base-content/60">
+                  {sublineItems.map((item, idx) => (
+                    <Fragment key={`${idx}-${item.label}`}>
+                      {idx > 0 && <span aria-hidden="true">·</span>}
+                      <ExifHint tip={item.tip}>
+                        <span>{item.label}</span>
+                      </ExifHint>
+                    </Fragment>
+                  ))}
                 </p>
               )}
             </div>
-            {(cameraLine || exposureParts.length > 0) && (
+            {(gearItems.length > 0 || exposureItems.length > 0) && (
               <div className="flex min-w-0 flex-col items-start gap-0.5 text-left font-mono text-xs tabular-nums text-base-content/70 sm:shrink-0 sm:items-end sm:text-right">
-                {cameraLine && (
+                {gearItems.length > 0 && (
                   <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 font-sans text-xs text-base-content/80">
                     <Camera
                       strokeWidth={1.75}
                       aria-hidden="true"
                       className="h-3.5 w-3.5 shrink-0 opacity-65"
                     />
-                    {cameraLine}
+                    {gearItems.map((item, idx) => (
+                      <Fragment key={`${idx}-${item.label}`}>
+                        {idx > 0 && <span aria-hidden="true">·</span>}
+                        <ExifHint tip={item.tip}>
+                          <span>{item.label}</span>
+                        </ExifHint>
+                      </Fragment>
+                    ))}
                   </span>
                 )}
-                {exposureParts.length > 0 && (
-                  <span>{exposureParts.join(' · ')}</span>
+                {exposureItems.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 sm:justify-end">
+                    {exposureItems.map((item, idx) => (
+                      <Fragment key={`${idx}-${item.label}`}>
+                        {idx > 0 && <span aria-hidden="true">·</span>}
+                        <ExifHint tip={item.tip}>
+                          <span>{item.label}</span>
+                        </ExifHint>
+                      </Fragment>
+                    ))}
+                  </div>
                 )}
               </div>
             )}

@@ -3,9 +3,13 @@ import { describe, it } from 'node:test'
 import {
   formatAperture,
   formatCameraName,
+  formatExposureProgramTooltip,
   formatFileSize,
   formatFocalLength,
+  formatFocalLengthTooltip,
   formatHdrLabel,
+  formatMeteringModeTooltip,
+  formatResolutionTooltip,
   formatShutter,
   formatTakenDate,
   isHdrPhoto,
@@ -95,5 +99,39 @@ describe('photo-exif helpers', () => {
 
     assert.equal(parsePhotoPayload('{"kind":"image"}'), null)
     assert.equal(parsePhotoPayload('not-json'), null)
+  })
+
+  it('formats Chinese EXIF hover tooltip strings', () => {
+    assert.equal(formatFocalLengthTooltip(35, 35, false), '焦距')
+    assert.equal(
+      formatFocalLengthTooltip(105, 113, false),
+      '等效 35mm 焦距（物理焦距 105mm）',
+    )
+    assert.equal(
+      formatFocalLengthTooltip(105, 113, true),
+      '焦距（括号内为等效 35mm 焦距）',
+    )
+    assert.equal(formatFocalLengthTooltip(null, 50, false), '等效 35mm 焦距')
+
+    assert.equal(
+      formatExposureProgramTooltip('Manual'),
+      '曝光模式：手动曝光 (M)',
+    )
+    assert.equal(
+      formatExposureProgramTooltip('Aperture-priority AE'),
+      '曝光模式：光圈优先 (A/Av)',
+    )
+    assert.equal(formatExposureProgramTooltip('Custom'), '曝光模式')
+
+    assert.equal(
+      formatMeteringModeTooltip('Multi-segment'),
+      '测光模式：多区评价测光',
+    )
+    assert.equal(formatMeteringModeTooltip('Spot'), '测光模式：点测光')
+    assert.equal(formatMeteringModeTooltip(null), '测光模式')
+
+    assert.equal(formatResolutionTooltip(7952, 5304), '原始分辨率（42.2 MP）')
+    assert.equal(formatResolutionTooltip(800, 600), '原始分辨率（480000 px）')
+    assert.equal(formatResolutionTooltip(null, 5304), '原始分辨率')
   })
 })

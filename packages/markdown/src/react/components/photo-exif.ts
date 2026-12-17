@@ -145,3 +145,96 @@ export const formatFileSize = (bytes?: number | null): string | null => {
   const gb = mb / 1024
   return `${Number(gb.toFixed(2)).toString()} GB`
 }
+
+export const formatFocalLengthTooltip = (
+  mm?: number | null,
+  eq35?: number | null,
+  verbose = false,
+): string => {
+  const hasMm = typeof mm === 'number' && Number.isFinite(mm) && mm > 0
+  const hasEq = typeof eq35 === 'number' && Number.isFinite(eq35) && eq35 > 0
+
+  if (hasMm && hasEq && Math.abs(mm! - eq35!) >= 1) {
+    if (verbose) {
+      return '焦距（括号内为等效 35mm 焦距）'
+    }
+    return `等效 35mm 焦距（物理焦距 ${Number(mm!.toFixed(1))}mm）`
+  }
+
+  if (!hasMm && hasEq) {
+    return '等效 35mm 焦距'
+  }
+
+  return '焦距'
+}
+
+export const formatExposureProgramTooltip = (
+  program?: string | null,
+): string => {
+  switch (program?.trim().toLowerCase()) {
+    case 'manual':
+      return '曝光模式：手动曝光 (M)'
+    case 'aperture-priority ae':
+    case 'aperture priority':
+      return '曝光模式：光圈优先 (A/Av)'
+    case 'shutter speed priority ae':
+    case 'shutter priority':
+      return '曝光模式：快门优先 (S/Tv)'
+    case 'program ae':
+    case 'normal program':
+      return '曝光模式：程序自动 (P)'
+    case 'creative (slow speed)':
+    case 'creative program':
+      return '曝光模式：创意模式'
+    case 'action (high speed)':
+    case 'action program':
+      return '曝光模式：运动模式'
+    case 'portrait':
+      return '曝光模式：人像模式'
+    case 'landscape':
+      return '曝光模式：风景模式'
+    default:
+      return '曝光模式'
+  }
+}
+
+export const formatMeteringModeTooltip = (mode?: string | null): string => {
+  switch (mode?.trim().toLowerCase()) {
+    case 'multi-segment':
+    case 'pattern':
+      return '测光模式：多区评价测光'
+    case 'center-weighted average':
+    case 'centerweightedaverage':
+      return '测光模式：中央重点平均测光'
+    case 'spot':
+      return '测光模式：点测光'
+    case 'multi-spot':
+    case 'multispot':
+      return '测光模式：多点测光'
+    case 'partial':
+      return '测光模式：局部测光'
+    case 'average':
+      return '测光模式：平均测光'
+    default:
+      return '测光模式'
+  }
+}
+
+export const formatResolutionTooltip = (
+  width?: number | null,
+  height?: number | null,
+): string => {
+  if (
+    typeof width === 'number' &&
+    Number.isFinite(width) &&
+    width > 0 &&
+    typeof height === 'number' &&
+    Number.isFinite(height) &&
+    height > 0
+  ) {
+    const mp = (width * height) / 1_000_000
+    return `原始分辨率（${mp >= 1 ? `${Number(mp.toFixed(1))} MP` : `${width * height} px`}）`
+  }
+
+  return '原始分辨率'
+}
