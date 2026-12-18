@@ -1,4 +1,7 @@
 import { createRendererServer } from './server.ts'
+import { startTelemetry } from './telemetry.ts'
+
+const telemetry = startTelemetry()
 
 const port = Number(process.env.PORT ?? 3001)
 const host = process.env.HOST ?? '0.0.0.0'
@@ -10,9 +13,28 @@ server.listen(port, host, () => {
   console.log(`@planet/renderer listening on http://${host}:${port}`)
 })
 
+let shuttingDown = false
+
 const shutdown = () => {
-  server.close(() => {
-    process.exit(0)
+  if (shuttingDown) return
+  shuttingDown = true
+
+  server.close(async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        telemetry.shutdown(),
+        new Promise<void>(resolve => {
+          timer = setTimeout(resolve, 5000)
+          timer.unref()
+        }),
+      ])
+    } catch (error) {
+      console.error('Failed to shut down telemetry cleanly', error)
+    } finally {
+      if (timer) clearTimeout(timer)
+      process.exit(0)
+    }
   })
 }
 

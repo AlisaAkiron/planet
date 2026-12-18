@@ -26,6 +26,19 @@ Pair this release with Atmos v5 rendering and apply its `RenderInputsV5` migrati
 
 Run `pnpm --filter @planet/renderer test` for offline coverage. With the sidecar running, use `PLANET_TEST_URL=http://127.0.0.1:3001 dotnet test --solution Atmos.slnx` in Atmos to run the live client and feed contract tests.
 
+### Telemetry (OpenTelemetry)
+
+OpenTelemetry export is disabled (no-op) until an OTLP or exporter environment variable is configured (such as `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` / `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`).
+
+Supported standard environment variables:
+
+- `OTEL_EXPORTER_OTLP_ENDPOINT` (and signal-specific `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`)
+- `OTEL_EXPORTER_OTLP_PROTOCOL` (e.g. `grpc` or `http/protobuf`) and `OTEL_EXPORTER_OTLP_HEADERS`
+- `OTEL_SERVICE_NAME` (defaults to `planet-renderer`) and `OTEL_RESOURCE_ATTRIBUTES`
+- `OTEL_SDK_DISABLED=true` to force-disable telemetry
+
+Inbound requests automatically extract W3C `traceparent` / `tracestate` headers from Atmos's `HttpClient`. Emitted spans cover `GET /health`, `POST /render`, `markdown.process`, `markdown.feed_html`, and outbound link-card metadata fetches (`HTTP <METHOD>`), alongside `http.server.*` (`http.server.request.duration`, `http.server.active_requests`) and `renderer.*` (`renderer.render.duration`, `renderer.render.count`, `renderer.markdown.parse.duration`, `renderer.markdown.highlight.duration`, `renderer.markdown.fetch.failures`, `renderer.payload.bytes`, `renderer.cache.lookups`) metrics.
+
 ## Preview limits and recovery
 
 Browser mode renders locally. Images and metadata providers may receive network requests. Server mode uploads the draft to the preview server. Storage is separate for each mode. Use **Edit source only** to pause rendering. If a restored draft prevents startup, open `?recover=1` in the same mode or `?render=browser&recover=1` for the browser draft. Rendering resumes only on request.

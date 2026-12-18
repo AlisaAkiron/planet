@@ -13,6 +13,8 @@
     "test": "node --test src/**/*.test.ts"
   },
   "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/sdk-node": "^0.303.0",
     "@planet/markdown": "workspace:*",
     "hast-util-to-html": "^9.0.7"
   },
