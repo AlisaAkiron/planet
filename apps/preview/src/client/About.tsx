@@ -13,9 +13,18 @@ export const About = ({ mode }: { mode: RenderMode }) => (
       MIT license.
     </p>
     <p className="mt-2 opacity-60">
-      {mode === 'browser'
-        ? 'This page renders in your browser: what you type never leaves your device. Only link-card data is fetched, straight from each site.'
-        : 'This instance renders on its server, which also fetches link-card data.'}{' '}
+      {mode === 'browser' ? (
+        'Your browser renders this draft locally. Link cards, images and embeds may contact external sites.'
+      ) : (
+        <>
+          This mode sends your draft to the server for rendering.{' '}
+          <a className="link" href="?render=browser">
+            Browser mode
+          </a>{' '}
+          keeps a separate draft and restores drafts saved before the modes were
+          separated.
+        </>
+      )}{' '}
       <a
         href={REPOSITORY_URL}
         target="_blank"

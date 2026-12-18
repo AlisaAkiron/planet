@@ -6,8 +6,8 @@ import type { WorkerRequest, WorkerResponse } from './renderer'
 /**
  * Browser-mode rendering: the whole pipeline runs here, off the main
  * thread, so typing stays smooth through renders and shiki's first WASM
- * compile. Nothing about the document leaves the device; only link-card
- * metadata requests go out, straight to the providers.
+ * compile. The worker fetches link-card metadata directly from providers.
+ * The page can also load remote images and embeds from the rendered tree.
  */
 
 // Browsers send their own User-Agent, and setting one makes a request

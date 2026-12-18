@@ -75,7 +75,7 @@ export const PreviewPage = () => {
   if (embedded) return preview
   return (
     <div className="flex min-h-screen">
-      <ScratchEditor mode={mode} onChange={setMarkdown} />
+      <ScratchEditor key={mode} mode={mode} onChange={setMarkdown} />
       {preview}
     </div>
   )
@@ -84,7 +84,7 @@ export const PreviewPage = () => {
 // Module-level so MarkdownView's conversion stays memoized across renders.
 const components: MarkdownComponents = { 'link-card': PreviewLinkCard }
 
-const STORAGE_KEY = 'planet-preview-scratch'
+const LEGACY_STORAGE_KEY = 'planet-preview-scratch'
 
 const ScratchEditor = ({
   mode,
@@ -93,19 +93,33 @@ const ScratchEditor = ({
   mode: RenderMode
   onChange: (value: string) => void
 }) => {
-  const [value, setValue] = useState(
-    () => localStorage.getItem(STORAGE_KEY) ?? '',
-  )
+  const storageKey = `${LEGACY_STORAGE_KEY}-${mode}`
+  const [value, setValue] = useState(() => {
+    try {
+      // Restored drafts render automatically. The old shared key may hold a
+      // private browser draft, so only the browser renderer may read it.
+      const saved = localStorage.getItem(storageKey)
+      if (saved !== null || mode === 'server') return saved ?? ''
+      return localStorage.getItem(LEGACY_STORAGE_KEY) ?? ''
+    } catch {
+      return ''
+    }
+  })
 
   // Debounced like an editor plugin would, so typing doesn't fire a
   // render per keystroke.
   useEffect(() => {
     const timer = setTimeout(() => {
       onChange(value)
-      localStorage.setItem(STORAGE_KEY, value)
+      try {
+        localStorage.setItem(storageKey, value)
+        if (mode === 'browser') localStorage.removeItem(LEGACY_STORAGE_KEY)
+      } catch {
+        // Keep rendering when storage is blocked or full.
+      }
     }, 150)
     return () => clearTimeout(timer)
-  }, [value, onChange])
+  }, [value, onChange, mode, storageKey])
 
   return (
     <aside className="sticky top-0 flex h-screen w-1/2 flex-col border-r border-base-300 bg-base-200">

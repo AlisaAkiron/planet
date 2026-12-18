@@ -1,4 +1,5 @@
 import { ClientOnly, createFileRoute } from '@tanstack/react-router'
+import { LazyMotion, MotionConfig, domAnimation } from 'motion/react'
 import { PreviewPage } from '../client/PreviewPage'
 
 export const Route = createFileRoute('/')({
@@ -12,7 +13,11 @@ export const Route = createFileRoute('/')({
   wrapInSuspense: true,
   component: () => (
     <ClientOnly>
-      <PreviewPage />
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig reducedMotion="user">
+          <PreviewPage />
+        </MotionConfig>
+      </LazyMotion>
     </ClientOnly>
   ),
 })
