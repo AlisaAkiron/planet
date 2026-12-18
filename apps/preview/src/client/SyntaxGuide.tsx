@@ -157,7 +157,20 @@ export const SyntaxGuide = ({ mode }: { mode: RenderMode }) => {
               <Code>{'<kbd>'}</Code>, <Code>{'<sub>'}</Code>,{' '}
               <Code>{'<sup>'}</Code>, <Code>{'<mark>'}</Code>,{' '}
               <Code>{'<ins>'}</Code>, <Code>{'<abbr>'}</Code>,{' '}
-              <Code>{'<ruby>'}</Code>.
+              <Code>{'<ruby>'}</Code>. Tables, figures and images also work.
+              Frames appear as links.
+            </p>
+            <p>
+              Preview ignores stylesheets, style attributes and custom classes.
+              Put CSS examples inside a fence.
+            </p>
+            <pre>{'```css\nbody { color: teal }\n```'}</pre>
+            <p>
+              Browser mode processes the draft locally and contacts image and
+              card providers directly. Server mode sends the document to this
+              preview server. Both modes accept up to 1 MiB of Markdown. Open
+              this URL with <Code>recover=1</Code> in the query string to edit
+              the saved draft with rendering paused.
             </p>
           </Section>
 

@@ -1,6 +1,11 @@
-import { createMemoryCache, processMarkdown } from '@planet/markdown'
+import { getRequest } from '@tanstack/react-start/server'
+import { FetchPool, createMemoryCache, processMarkdown } from '@planet/markdown'
 import { createServerFn } from '@tanstack/react-start'
-import { FAILURE_TTL_SECONDS, MAX_DOCUMENT_BYTES } from '../render-options.ts'
+import {
+  FAILURE_TTL_SECONDS,
+  checkDocument,
+  PREVIEW_MS,
+} from '../render-options.ts'
 import { loadConfig } from './config.ts'
 import type { SerializedRender } from '../protocol.ts'
 
@@ -10,6 +15,15 @@ export const getPreviewConfig = createServerFn({ method: 'GET' }).handler(() =>
 )
 
 const cache = createMemoryCache()
+const capacity = (value: string | undefined, fallback: number) => {
+  const n = Number(value)
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback
+}
+const hostPool = new FetchPool(
+  capacity(process.env.PREVIEW_FETCH_CONCURRENCY, 24),
+)
+const maxRenders = capacity(process.env.PREVIEW_RENDER_CONCURRENCY, 4)
+let active = 0
 
 /**
  * Server-side rendering of a document, as on the site: the pipeline runs
@@ -22,18 +36,41 @@ export const renderDocument = createServerFn({ method: 'POST' })
     if (typeof input?.content !== 'string') {
       throw new Error('renderDocument requires { content: string }')
     }
-    // Characters, not bytes; the production listener caps raw bodies too.
-    if (input.content.length > MAX_DOCUMENT_BYTES) {
-      throw new Error('document too large')
-    }
+    checkDocument(input.content)
     return { content: input.content }
   })
   .handler(async ({ data }): Promise<SerializedRender> => {
-    const { tree, ...rest } = await processMarkdown(data.content, {
-      cache,
-      failureTtl: FAILURE_TTL_SECONDS,
-      cardFailures: true,
-      untrustedHtml: true,
-    })
-    return { ...rest, tree: JSON.stringify(tree) }
+    if (active >= maxRenders)
+      throw new Error('Preview is busy. Please retry shortly.')
+    active++
+    const start = performance.now()
+    try {
+      const signal = AbortSignal.any([
+        getRequest().signal,
+        AbortSignal.timeout(PREVIEW_MS),
+      ])
+      let metrics
+      const { tree, ...rest } = await processMarkdown(data.content, {
+        cache,
+        hostPool,
+        deadline: start + PREVIEW_MS,
+        signal,
+        onMetrics: value => {
+          metrics = value
+        },
+        failureTtl: FAILURE_TTL_SECONDS,
+        cardFailures: true,
+        untrustedHtml: true,
+      })
+      const serialized = JSON.stringify(tree)
+      console.info('preview render', {
+        metrics,
+        durationMs: performance.now() - start,
+        waiting: hostPool.waiting,
+        bytes: new TextEncoder().encode(serialized).length,
+      })
+      return { ...rest, tree: serialized }
+    } finally {
+      active--
+    }
   })

@@ -30,7 +30,7 @@ import type { Plugin } from 'unified'
  * that cache finished renders put it in their cache keys, so old entries
  * are never read again and expire via TTL — no purge logic needed.
  */
-export const RENDER_VERSION = 4
+export const RENDER_VERSION = 5
 
 export interface MarkdownResult {
   tree: Root
@@ -42,6 +42,9 @@ export interface MarkdownResult {
    * the next render retries the fetches instead of freezing the failures.
    */
   degraded: boolean
+  stylesIgnored: boolean
+  limited: boolean
+  hasExternalEmbeds: boolean
 }
 
 export type { Frontmatter, RenderOptions, TocEntry }
@@ -61,9 +64,10 @@ const rehypeRawWhenNeeded: Plugin<[], Root> = function () {
       hasRaw = true
       return EXIT
     })
-    if (!hasRaw) return
-    const parsed = (transform?.(tree, file) ?? tree) as Root
-    guardRawHtml(parsed, renderContextOf(file).untrustedHtml)
+    const parsed = hasRaw ? ((transform?.(tree, file) ?? tree) as Root) : tree
+    const context = renderContextOf(file)
+    context.checkpoint()
+    file.data.stylesIgnored = guardRawHtml(parsed, context.untrustedHtml)
     return parsed
   }
 }
@@ -91,7 +95,7 @@ const processor = unified()
   .use(rehypeHeadings)
 
 /**
- * Server-only: markdown string → JSON-serializable hast tree + ToC +
+ * Markdown string → JSON-serializable hast tree + ToC +
  * frontmatter. The tree is rendered to React by MarkdownView on both the
  * server (SSR) and client (hydration) without re-parsing. Highlighted code
  * and rendered math are embedded as HTML strings, so the tree stays a few
@@ -104,9 +108,24 @@ export const processMarkdown = async (
 ): Promise<MarkdownResult> => {
   const context = createRenderContext(options)
   const file = new VFile({ value: content, data: { renderContext: context } })
+  options?.signal?.throwIfAborted()
+  const start = performance.now()
   const mdast = processor.parse(file)
+  context.checkpoint()
+  context.metrics.parseMs = performance.now() - start
+  if (context.untrustedHtml) {
+    let nodes = 0
+    visit(mdast, () => {
+      if (++nodes > 30000)
+        throw new Error('Preview supports up to 30,000 Markdown nodes')
+    })
+  }
   const tree = (await processor.run(mdast, file)) as Root
+  options?.onMetrics?.(context.metrics)
+  let hasExternalEmbeds = false
   visit(tree, node => {
+    if (node.type === 'element' && node.tagName === 'link-card')
+      hasExternalEmbeds = true
     delete node.position
   })
   return {
@@ -114,5 +133,8 @@ export const processMarkdown = async (
     toc: file.data.toc ?? [],
     frontmatter: file.data.frontmatter ?? {},
     degraded: context.failed,
+    hasExternalEmbeds,
+    limited: context.metrics.skipped > 0,
+    stylesIgnored: Boolean(file.data.stylesIgnored),
   }
 }

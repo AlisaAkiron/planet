@@ -17,6 +17,7 @@ export interface RenderState {
 export const useRender = (
   markdown: string | null,
   mode: RenderMode,
+  retry: number,
 ): RenderState => {
   const [state, setState] = useState<RenderState>({
     result: null,
@@ -26,9 +27,11 @@ export const useRender = (
   useEffect(() => {
     if (markdown === null) return
     const controller = new AbortController()
-    getRenderer(mode)
-      .render(markdown, controller.signal)
-      .then(result => setState({ result, error: null }))
+    Promise.resolve()
+      .then(() => getRenderer(mode).render(markdown, controller.signal))
+      .then(result => {
+        if (!controller.signal.aborted) setState({ result, error: null })
+      })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         setState(previous => ({
@@ -37,7 +40,9 @@ export const useRender = (
         }))
       })
     return () => controller.abort()
-  }, [markdown, mode])
+    // Explicit retry restarts the same document after a worker failure.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [markdown, mode, retry])
 
   return state
 }

@@ -4,13 +4,23 @@ import { bareLinkHref, soleSignificantChild } from './bare-link.ts'
 import type { Root } from 'hast'
 
 const extensionRe = (extensions: string[]) =>
-  new RegExp(`\\.(${extensions.join('|')})(?:[?#]|$)`, 'i')
+  new RegExp(`\\.(${extensions.join('|')})$`, 'i')
 
 const VIDEO_RE = extensionRe(VIDEO_EXTENSIONS)
 const AUDIO_RE = extensionRe(AUDIO_EXTENSIONS)
 
-const mediaKind = (url: string): string | null =>
-  VIDEO_RE.test(url) ? 'video' : AUDIO_RE.test(url) ? 'audio' : null
+const mediaKind = (url: string) => {
+  try {
+    const { pathname } = new URL(url, 'https://media.invalid/')
+    return VIDEO_RE.test(pathname)
+      ? 'video'
+      : AUDIO_RE.test(pathname)
+        ? 'audio'
+        : null
+  } catch {
+    return null
+  }
+}
 
 /**
  * Turns paragraphs that contain only a bare media-file link (or only an
@@ -18,7 +28,13 @@ const mediaKind = (url: string): string | null =>
  */
 export const rehypeMedia = () => (tree: Root) => {
   visit(tree, 'element', (node, index, parent) => {
-    if (!parent || index === undefined || node.tagName !== 'p') return
+    if (
+      !parent ||
+      index === undefined ||
+      node.tagName !== 'p' ||
+      Object.keys(node.properties).length
+    )
+      return
     const child = soleSignificantChild(node)
     if (child?.type !== 'element') return
 

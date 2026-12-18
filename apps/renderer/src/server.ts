@@ -6,7 +6,9 @@ import {
   processMarkdown,
 } from '@planet/markdown'
 import { renderFeedHtml } from './feed-html.ts'
-import type { MarkdownCache, MediaRenderMap } from '@planet/markdown'
+import { parseRenderRequest } from './request.ts'
+import type { Element } from 'hast'
+import type { MarkdownCache } from '@planet/markdown'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 
 export interface RendererServerOptions {
@@ -80,7 +82,8 @@ export const createRendererServer = (
   const cache = options.cache ?? createMemoryCache()
 
   return createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost')
+    const url = URL.parse(req.url ?? '/', 'http://localhost')
+    if (!url) return writeJson(res, 400, { message: 'Invalid request URL' })
 
     if (req.method === 'GET' && url.pathname === '/health') {
       writeJson(res, 200, { status: 'ok', renderVersion: RENDER_VERSION })
@@ -106,40 +109,20 @@ export const createRendererServer = (
         return
       }
 
-      if (
-        !parsed ||
-        typeof parsed !== 'object' ||
-        typeof (parsed as { markdown?: unknown }).markdown !== 'string'
-      ) {
-        writeJson(res, 400, {
-          message: 'Request body must include string field "markdown"',
-        })
-        return
-      }
-
-      const { markdown, mediaMap } = parsed as {
-        markdown: string
-        mediaMap?: unknown
-      }
-
-      if (
-        mediaMap !== undefined &&
-        (mediaMap === null ||
-          typeof mediaMap !== 'object' ||
-          Array.isArray(mediaMap))
-      ) {
-        writeJson(res, 400, {
-          message: 'Optional field "mediaMap" must be a JSON object',
-        })
-        return
-      }
-
+      const input = parseRenderRequest(parsed)
+      if (typeof input === 'string')
+        return writeJson(res, 400, { message: input })
       try {
-        const rendered = await processMarkdown(markdown, {
+        const sources = new WeakMap<Element, string>()
+        const rendered = await processMarkdown(input.markdown, {
           cache,
-          mediaMap: mediaMap as MediaRenderMap | undefined,
+          mediaMap: input.mediaMap,
+          sources,
         })
-        const { feedHtml, hasExternalEmbeds } = renderFeedHtml(rendered.tree)
+        const feedHtml =
+          input.target === 'article'
+            ? renderFeedHtml(rendered.tree, input.documentUrl, sources)
+            : null
 
         writeJson(res, 200, {
           renderVersion: RENDER_VERSION,
@@ -147,7 +130,7 @@ export const createRendererServer = (
           toc: rendered.toc,
           feedHtml,
           degraded: rendered.degraded,
-          hasExternalEmbeds,
+          hasExternalEmbeds: rendered.hasExternalEmbeds,
         })
       } catch (error) {
         const message =

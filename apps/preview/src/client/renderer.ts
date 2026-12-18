@@ -1,3 +1,4 @@
+import { checkDocument, PREVIEW_MS } from '../render-options'
 import { renderDocument } from '../server/functions'
 import type { RenderResponse } from '../protocol'
 
@@ -27,41 +28,78 @@ const createBrowserRenderer = (): Renderer => {
   const pending = new Map<
     number,
     {
+      cleanup: () => void
       resolve: (result: RenderResponse) => void
       reject: (error: unknown) => void
     }
   >()
   let nextId = 0
+  const fail = () => {
+    worker.terminate()
+    if (browserRenderer === renderer) browserRenderer = undefined
+    for (const job of pending.values()) {
+      job.cleanup()
+      job.reject(
+        new Error(
+          'Browser renderer stopped. Retry locally to start a new worker.',
+        ),
+      )
+    }
+    pending.clear()
+  }
+  worker.addEventListener('error', fail)
+  worker.addEventListener('messageerror', fail)
 
   worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
     const response = event.data
     const request = pending.get(response.id)
     // Aborted on this side already: the answer has no one waiting.
     if (!request) return
+    request.cleanup()
     pending.delete(response.id)
     if ('result' in response) request.resolve(response.result)
     else if ('error' in response) request.reject(new Error(response.error))
     else request.reject(abortError())
   })
 
-  return {
+  const renderer: Renderer = {
     render: (markdown, signal) =>
       new Promise((resolve, reject) => {
+        signal.throwIfAborted()
+        checkDocument(markdown)
         const id = nextId++
-        pending.set(id, { resolve, reject })
-        signal.addEventListener('abort', () => {
+        const timeout = setTimeout(fail, PREVIEW_MS + 5000)
+        const abort = () => {
+          clearTimeout(timeout)
           pending.delete(id)
           reject(abortError())
+          worker.postMessage({ cancel: id })
+        }
+        pending.set(id, {
+          resolve,
+          reject,
+          cleanup: () => {
+            clearTimeout(timeout)
+            signal.removeEventListener('abort', abort)
+          },
         })
-        worker.postMessage({ id, markdown } satisfies WorkerRequest)
+        signal.addEventListener('abort', abort, { once: true })
+        try {
+          worker.postMessage({ id, markdown } satisfies WorkerRequest)
+        } catch {
+          fail()
+        }
       }),
   }
+  return renderer
 }
 
 /** Renders on the server; only the server build offers it. */
 const serverRenderer: Renderer = {
-  render: (markdown, signal) =>
-    renderDocument({ data: { content: markdown }, signal }),
+  render: (markdown, signal) => {
+    checkDocument(markdown)
+    return renderDocument({ data: { content: markdown }, signal })
+  },
 }
 
 let browserRenderer: Renderer | undefined

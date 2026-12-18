@@ -24,6 +24,8 @@ const timeOf = (epochMs: number) =>
 const explain = (failure: FetchFailure, mode: RenderMode): string => {
   const host = hostOf(failure.url)
   switch (failure.reason) {
+    case 'limit':
+      return 'Metadata skipped because this preview reached a size, request or time limit.'
     case 'network':
       // fetch reports CORS refusals as plain network errors, so in the
       // browser that is by far the likelier cause.
@@ -72,7 +74,10 @@ export const PreviewLinkCard = ({ card }: { card?: string }) => {
   const messages = [...new Set(failures.map(f => explain(f, mode)))]
   // A rate-limit failure is remembered until its reset, which the
   // message already states; anything else, for the fixed window.
-  const retry = failures.some(f => f.resetAt)
+  const retry = failures.some(
+    f =>
+      f.resetAt || f.reason === 'limit' || f.status === 404 || f.status === 410,
+  )
     ? ''
     : ` · retried after ${Math.round(FAILURE_TTL_SECONDS / 60)} min`
   return (

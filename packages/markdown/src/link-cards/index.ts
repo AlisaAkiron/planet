@@ -47,7 +47,9 @@ export const resolveCardMeta = async (
   try {
     return await provider.fetchMeta(parsed, context)
   } catch {
-    onFailure?.({ url: parsed.url, reason: 'invalid' })
+    const failure = { url: parsed.url, reason: 'invalid' } as const
+    context.failure(failure)
+    onFailure?.(failure)
     return null
   }
 }

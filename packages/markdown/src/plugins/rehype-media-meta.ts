@@ -6,6 +6,43 @@ import type { MediaRenderInfo } from '../media.ts'
 import type { Element, Properties, Root } from 'hast'
 import type { Plugin } from 'unified'
 
+// Only cache-busting parameters and fragments are dimension-neutral.
+// Unknown queries (including signatures and resize options) require exact metadata.
+const lookup = (map: Record<string, MediaRenderInfo>, src: string) => {
+  if (!src) return
+  const exact = Object.prototype.hasOwnProperty.call(map, src)
+  const base = src.split(/[?#]/)[0]
+  if (!exact && !Object.prototype.hasOwnProperty.call(map, base)) return
+  const info = map[exact ? src : base]
+  if (
+    !info ||
+    typeof info.url !== 'string' ||
+    (info.photo?.title != null && typeof info.photo.title !== 'string')
+  )
+    return
+  if (src === base) return info
+  const query = src.split('#')[0].split('?')[1]
+  if (
+    !exact &&
+    query &&
+    [...new URLSearchParams(query).keys()].some(
+      k => !['v', 'version', 'cache'].includes(k),
+    )
+  )
+    return
+  // The map entry for a variant also describes the larger original.
+  // Keep this exact URL and the dimensions of the referenced variant.
+  const variant = Object.values(info.variants ?? {}).find(
+    v => v?.url === src || v?.url === base,
+  )
+  return {
+    ...info,
+    url: src,
+    variants: null,
+    width: variant?.width ?? info.width,
+    height: variant?.height ?? info.height,
+  }
+}
 const buildPhotoProperties = (
   img: Element,
   info: MediaRenderInfo,
@@ -18,8 +55,10 @@ const buildPhotoProperties = (
     typeof img.properties.title === 'string' ? img.properties.title : ''
   const resolvedTitle =
     existingTitle || options.fallbackTitle || info.photo?.title || undefined
-  const resolvedWidth = displayVariant?.width ?? info.width ?? undefined
-  const resolvedHeight = displayVariant?.height ?? info.height ?? undefined
+  const resolvedWidth =
+    img.properties.width ?? displayVariant?.width ?? info.width ?? undefined
+  const resolvedHeight =
+    img.properties.height ?? displayVariant?.height ?? info.height ?? undefined
 
   return {
     ...img.properties,
@@ -62,12 +101,14 @@ export const rehypeMediaMeta: Plugin<[], Root> = () => (tree, file) => {
   visit(tree, 'element', (node, index, parent) => {
     if (!parent || index === undefined) return
 
+    if (node.tagName === 'a') return SKIP
+    if (Object.keys(node.properties).length) return
     if (node.tagName === 'p') {
       const child = soleSignificantChild(node)
       if (child?.type !== 'element' || child.tagName !== 'img') return
       const src =
         typeof child.properties.src === 'string' ? child.properties.src : ''
-      const info = src ? mediaMap[src] : undefined
+      const info = lookup(mediaMap, src)
       if (info?.kind !== 'photo') return
 
       parent.children[index] = createPhotoFrame(child, info, {})
@@ -82,13 +123,26 @@ export const rehypeMediaMeta: Plugin<[], Root> = () => (tree, file) => {
       if (!img) return
       const src =
         typeof img.properties.src === 'string' ? img.properties.src : ''
-      const info = src ? mediaMap[src] : undefined
+      const info = lookup(mediaMap, src)
       if (info?.kind !== 'photo') return
 
       const figcaption = node.children.find(
         (child): child is Element =>
           child.type === 'element' && child.tagName === 'figcaption',
       )
+      const parts = node.children.filter(
+        c => c.type !== 'text' || c.value.trim(),
+      )
+      if (
+        parts[0] !== img ||
+        parts.length !== (figcaption ? 2 : 1) ||
+        (figcaption &&
+          (Object.keys(figcaption.properties).length ||
+            figcaption.children.some(c => c.type !== 'text') ||
+            (img.properties.title &&
+              img.properties.title !== toString(figcaption))))
+      )
+        return
       const fallbackTitle = figcaption ? toString(figcaption).trim() : ''
 
       parent.children[index] = createPhotoFrame(img, info, { fallbackTitle })
@@ -112,7 +166,7 @@ export const rehypeMediaMeta: Plugin<[], Root> = () => (tree, file) => {
       typeof node.properties.src === 'string' ? node.properties.src : ''
     if (!src) return
 
-    const info = mediaMap[src]
+    const info = lookup(mediaMap, src)
     if (!info) return
 
     if (info.kind === 'photo') {

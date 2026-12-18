@@ -93,6 +93,7 @@ export const github: LinkCardProvider = {
       const info: Record<string, string> = {
         owner,
         repo,
+        ...(section === 'tree' ? { directory: 'true' } : {}),
         ref: rest[0],
         path: rest.slice(1).join('/'),
         ...parseLineRange(url.hash.slice(1)),
@@ -170,6 +171,7 @@ export const github: LinkCardProvider = {
       }
     }
     if (kind === 'file') {
+      if (info.directory) return null
       // raw.githubusercontent.com is a fixed constant host, not derived
       // from user input.
       const raw = await context.fetch.text(

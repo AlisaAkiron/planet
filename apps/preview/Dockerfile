@@ -13,6 +13,7 @@ COPY apps/preview/package.json apps/preview/
 COPY packages/markdown/package.json packages/markdown/
 COPY packages/theme/package.json packages/theme/
 RUN pnpm install --frozen-lockfile --filter @planet/preview...
+COPY .gitignore ./
 COPY packages packages
 COPY apps/preview apps/preview
 RUN pnpm --filter @planet/preview build

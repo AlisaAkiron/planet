@@ -345,9 +345,9 @@ importers:
       '@planet/markdown':
         specifier: workspace:*
         version: link:../../packages/markdown
-      entities:
-        specifier: ^9.0.0
-        version: 9.0.0
+      hast-util-to-html:
+        specifier: ^9.0.7
+        version: 9.0.7
     devDependencies:
       '@types/hast':
         specifier: ^3.0.5

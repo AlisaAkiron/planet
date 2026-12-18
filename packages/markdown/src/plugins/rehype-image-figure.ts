@@ -14,7 +14,13 @@ import type { Element, Root } from 'hast'
  */
 export const rehypeImageFigure = () => (tree: Root) => {
   visit(tree, 'element', (node, index, parent) => {
-    if (!parent || index === undefined || node.tagName !== 'p') return
+    if (
+      !parent ||
+      index === undefined ||
+      node.tagName !== 'p' ||
+      Object.keys(node.properties).length
+    )
+      return
     const child = soleSignificantChild(node)
     if (child?.type !== 'element') return
 

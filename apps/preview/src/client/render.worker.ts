@@ -1,6 +1,10 @@
 /// <reference lib="webworker" />
 import { createMemoryCache, processMarkdown } from '@planet/markdown'
-import { FAILURE_TTL_SECONDS } from '../render-options'
+import {
+  FAILURE_TTL_SECONDS,
+  checkDocument,
+  PREVIEW_MS,
+} from '../render-options'
 import type { WorkerRequest, WorkerResponse } from './renderer'
 
 /**
@@ -38,6 +42,7 @@ const post = (message: WorkerResponse) => self.postMessage(message)
 // request it replaces is answered as superseded, never rendered.
 let queued: WorkerRequest | null = null
 let running = false
+let active: { id: number; controller: AbortController } | undefined
 
 const drain = async () => {
   running = true
@@ -45,7 +50,20 @@ const drain = async () => {
     const { id, markdown } = queued
     queued = null
     try {
-      post({ id, result: await processMarkdown(markdown, options) })
+      checkDocument(markdown)
+      const controller = new AbortController()
+      active = { id, controller }
+      const signal = AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(PREVIEW_MS),
+      ])
+      const result = await processMarkdown(markdown, {
+        ...options,
+        signal,
+        deadline: performance.now() + PREVIEW_MS,
+      })
+      if (!controller.signal.aborted) post({ id, result })
+      else post({ id, superseded: true })
     } catch (error) {
       post({
         id,
@@ -53,11 +71,21 @@ const drain = async () => {
       })
     }
   }
+  active = undefined
   running = false
 }
 
-self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
-  if (queued) post({ id: queued.id, superseded: true })
-  queued = event.data
-  if (!running) void drain()
-})
+self.addEventListener(
+  'message',
+  (event: MessageEvent<WorkerRequest | { cancel: number }>) => {
+    if ('cancel' in event.data) {
+      if (active?.id === event.data.cancel) active.controller.abort()
+      if (queued?.id === event.data.cancel) queued = null
+      return
+    }
+    active?.controller.abort()
+    if (queued) post({ id: queued.id, superseded: true })
+    queued = event.data
+    if (!running) void drain()
+  },
+)

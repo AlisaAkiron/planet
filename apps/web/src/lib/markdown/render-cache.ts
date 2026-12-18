@@ -1,5 +1,4 @@
 import { env } from 'cloudflare:workers'
-import { RENDER_VERSION, sha256Hex } from '@planet/markdown'
 import type { SerializedMarkdown } from './render.ts'
 
 const TTL_SECONDS = 86_400
@@ -11,9 +10,6 @@ const TTL_SECONDS = 86_400
  * ever rendered (see render.ts), so the key space stays bounded. Everything here is best-effort: a missing
  * binding or a KV failure is a cache miss, never a broken render.
  */
-export const renderCacheKey = async (content: string): Promise<string> =>
-  `md:v${RENDER_VERSION}:${await sha256Hex(content)}`
-
 export const getCachedRender = async (
   key: string,
 ): Promise<SerializedMarkdown | null> => {

@@ -14,15 +14,26 @@ import type { VFile } from 'vfile'
  */
 export const rehypeLinkCards = () => async (tree: Root, file: VFile) => {
   const context = renderContextOf(file)
+  context.checkpoint()
   const jobs: Promise<void>[] = []
   visit(tree, 'element', (node, index, parent) => {
-    if (!parent || index === undefined || node.tagName !== 'p') return
+    if (
+      !parent ||
+      index === undefined ||
+      node.tagName !== 'p' ||
+      Object.keys(node.properties).length
+    )
+      return
     const link = soleSignificantChild(node)
     if (link?.type !== 'element' || link.tagName !== 'a') return
     const href = bareLinkHref(link)
     if (!href) return
     const parsed = matchLinkCard(href)
     if (!parsed) return
+    if (context.untrustedHtml && jobs.length >= 64) {
+      context.metrics.skipped++
+      return SKIP
+    }
     jobs.push(
       (async () => {
         const failures: FetchFailure[] = []

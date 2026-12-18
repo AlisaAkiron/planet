@@ -71,7 +71,11 @@ describe('@planet/renderer server', () => {
     const res = await fetch(`${baseUrl}/render`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ markdown }),
+      body: JSON.stringify({
+        target: 'article',
+        documentUrl: 'https://example.org/post/demo',
+        markdown,
+      }),
     })
 
     assert.equal(res.status, 200)
@@ -98,12 +102,11 @@ describe('@planet/renderer server', () => {
 
     // feedHtml downgrades custom elements cleanly and drops heading-anchor links
     assert.ok(!data.feedHtml.includes('heading-anchor'))
-    assert.match(data.feedHtml, /<pre class="shiki/)
-    assert.match(
-      data.feedHtml,
-      /<pre><code class="language-mermaid">graph TD; A--&gt;B;<\/code><\/pre>/,
-    )
-    assert.match(data.feedHtml, /class="katex"/)
+    assert.match(data.feedHtml, /<pre><code>const x: number = 42/)
+    assert.match(data.hast, /shiki/)
+    assert.doesNotMatch(data.feedHtml, /shiki|katex/)
+    assert.match(data.feedHtml, /<pre><code>graph TD; A-->B;<\/code><\/pre>/)
+    assert.ok(data.feedHtml.includes('$a^2 + b^2 = c^2$'))
     assert.match(
       data.feedHtml,
       /<img src="https:\/\/cdn\.example\.com\/pic\.webp" alt="alt">/,
@@ -117,7 +120,11 @@ describe('@planet/renderer server', () => {
     const unauth = await fetch(`${baseUrl}/render`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ markdown: 'hi' }),
+      body: JSON.stringify({
+        target: 'article',
+        documentUrl: 'https://example.org/post/demo',
+        markdown: 'hi',
+      }),
     })
     assert.equal(unauth.status, 401)
 
@@ -127,7 +134,11 @@ describe('@planet/renderer server', () => {
         'Content-Type': 'application/json',
         'X-Render-Secret': 'top-secret',
       },
-      body: JSON.stringify({ markdown: 'hi' }),
+      body: JSON.stringify({
+        target: 'article',
+        documentUrl: 'https://example.org/post/demo',
+        markdown: 'hi',
+      }),
     })
     assert.equal(auth.status, 200)
   })
@@ -144,31 +155,33 @@ describe('@planet/renderer server', () => {
     assert.equal(res.status, 400)
   })
 
-  it('marks hasExternalEmbeds and converts link-card to blockquote in feedHtml', () => {
-    const { feedHtml, hasExternalEmbeds } = renderFeedHtml({
-      type: 'root',
-      children: [
-        {
-          type: 'element',
-          tagName: 'link-card',
-          properties: {
-            card: JSON.stringify({
-              provider: 'github',
-              url: 'https://github.com/AlisaAkiron/Atmos',
-              kind: 'repo',
-              info: {},
-              meta: {
-                title: 'AlisaAkiron/Atmos',
-                description: 'Headless personal website backend',
-              },
-            }),
+  it('converts link-card to blockquote in feedHtml', () => {
+    const feedHtml = renderFeedHtml(
+      {
+        type: 'root',
+        children: [
+          {
+            type: 'element',
+            tagName: 'link-card',
+            properties: {
+              card: JSON.stringify({
+                provider: 'github',
+                url: 'https://github.com/AlisaAkiron/Atmos',
+                kind: 'repo',
+                info: {},
+                meta: {
+                  title: 'AlisaAkiron/Atmos',
+                  description: 'Headless personal website backend',
+                },
+              }),
+            },
+            children: [],
           },
-          children: [],
-        },
-      ],
-    })
-
-    assert.equal(hasExternalEmbeds, true)
+        ],
+      },
+      'https://example.org/post/demo',
+      new WeakMap(),
+    )
     assert.equal(
       feedHtml,
       '<blockquote><p><a href="https://github.com/AlisaAkiron/Atmos"><strong>AlisaAkiron/Atmos</strong></a><br>Headless personal website backend</p></blockquote>',
@@ -241,7 +254,12 @@ describe('@planet/renderer server', () => {
     const res = await fetch(`${baseUrl}/render`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ markdown, mediaMap }),
+      body: JSON.stringify({
+        target: 'article',
+        documentUrl: 'https://example.org/post/demo',
+        markdown,
+        mediaMap,
+      }),
     })
 
     assert.equal(res.status, 200)
@@ -251,7 +269,7 @@ describe('@planet/renderer server', () => {
       feedHtml: string
     }
 
-    assert.equal(data.renderVersion, 4)
+    assert.equal(data.renderVersion, 5)
     assert.match(data.hast, /"tagName":"zoom-image"/)
     assert.match(data.hast, /"thumbhash":"img-thumbhash"/)
     assert.match(data.hast, /"tagName":"photo-frame"/)
@@ -282,6 +300,53 @@ describe('@planet/renderer server', () => {
     )
   })
 
+  it('requires v5 targets, valid document URLs and well-formed media', async () => {
+    const { server, baseUrl } = await startServer()
+    servers.push(server)
+    const post = (input: Record<string, unknown>) =>
+      fetch(baseUrl + '/render', {
+        method: 'POST',
+        body: JSON.stringify({ markdown: 'hello', ...input }),
+      })
+    for (const payload of [
+      {},
+      { target: 'unknown' },
+      { target: 'page', mediaMap: { a: null } },
+      {
+        target: 'page',
+        mediaMap: {
+          a: { kind: 'photo', url: 'https://foo.test', photo: { caption: 42 } },
+        },
+      },
+      ...[
+        undefined,
+        '/relative',
+        'https:example.org',
+        'https://user:pw@site.org',
+        'ftp://example.org',
+      ].map(documentUrl => ({ target: 'article', documentUrl })),
+    ]) {
+      assert.equal((await post(payload)).status, 400)
+    }
+    const page = await post({
+      target: 'page',
+      markdown: 'https://github.com/org/name/tree/main/docs',
+    })
+    const result = (await page.json()) as Record<string, unknown>
+    assert.equal(result.feedHtml, null)
+    assert.equal(result.hasExternalEmbeds, true)
+    assert.equal(result.degraded, false)
+    assert.equal(result.renderVersion, 5)
+  })
+  it('rejects a serialized request over the configured byte limit', async () => {
+    const { server, baseUrl } = await startServer({ maxBodyBytes: 42 })
+    servers.push(server)
+    const res = await fetch(baseUrl + '/render', {
+      method: 'POST',
+      body: JSON.stringify({ target: 'page', markdown: '字'.repeat(8) }),
+    })
+    assert.equal(res.status, 413)
+  })
   it('rejects non-object mediaMap with 400', async () => {
     const { server, baseUrl } = await startServer()
     servers.push(server)
@@ -289,7 +354,12 @@ describe('@planet/renderer server', () => {
     const res = await fetch(`${baseUrl}/render`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ markdown: 'hi', mediaMap: ['bad'] }),
+      body: JSON.stringify({
+        target: 'article',
+        documentUrl: 'https://example.org/post/demo',
+        markdown: 'hi',
+        mediaMap: ['bad'],
+      }),
     })
     assert.equal(res.status, 400)
   })

@@ -1,6 +1,6 @@
 import { serve } from 'srvx'
 import { staticMiddleware } from 'srvx/static'
-import { MAX_DOCUMENT_BYTES } from '../render-options.ts'
+import { MAX_BODY_BYTES } from '../render-options.ts'
 import type { ServerHandler, ServerMiddleware } from 'srvx'
 
 // Vite content-hashes everything under assets/.
@@ -24,5 +24,5 @@ export const listen = (fetch: ServerHandler, clientDir: string) =>
     // container instead, and the published port decides the exposure.
     hostname: process.env.HOST ?? '127.0.0.1',
     port: Number(process.env.PORT ?? 8787),
-    maxRequestBodySize: MAX_DOCUMENT_BYTES,
+    maxRequestBodySize: MAX_BODY_BYTES,
   })

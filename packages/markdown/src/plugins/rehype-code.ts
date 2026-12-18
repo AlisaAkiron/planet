@@ -65,10 +65,21 @@ export const rehypeCode = () => async (tree: Root, file: VFile) => {
   if (targets.length === 0) return
 
   const blocks: CodeBlock[] = []
+  const context = renderContextOf(file)
+  let diagrams = 0
   for (const target of targets) {
     const code = target.node.children[0] as Element
     const { lang, title } = parseFence(languageOf(code), code)
     const source = toString(code).replace(/\n$/, '')
+    if (
+      lang === 'mermaid' &&
+      context.untrustedHtml &&
+      (source.length > 16000 || ++diagrams > 16)
+    ) {
+      context.metrics.skipped++
+      blocks.push({ ...target, lang: 'text', title, source })
+      continue
+    }
     if (lang === 'mermaid') {
       target.parent.children[target.index] = {
         type: 'element',
@@ -81,11 +92,11 @@ export const rehypeCode = () => async (tree: Root, file: VFile) => {
     blocks.push({ ...target, lang, title, source })
   }
 
-  const htmls = await renderContextOf(file).highlight(
+  const htmls = await context.highlight(
     blocks.map(({ source, lang }) => ({ code: source, lang })),
   )
   blocks.forEach(({ parent, index, lang, title, source }, i) => {
-    parent.children[index] = {
+    const block: Element = {
       type: 'element',
       tagName: 'code-block',
       properties: {
@@ -96,5 +107,7 @@ export const rehypeCode = () => async (tree: Root, file: VFile) => {
       },
       children: [],
     }
+    parent.children[index] = block
+    context.sources.set(block, source)
   })
 }

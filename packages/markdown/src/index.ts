@@ -16,3 +16,10 @@ export type {
   MediaVariantInfo,
   PhotoMetadataRenderInfo,
 } from './media.ts'
+export {
+  componentNames,
+  isComponent,
+  type ComponentProps,
+  type ComponentName,
+} from './components.ts'
+export { FetchPool } from './fetch-pool.ts'

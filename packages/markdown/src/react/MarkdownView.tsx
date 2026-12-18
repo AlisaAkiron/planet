@@ -22,7 +22,8 @@ import { ZoomImage } from './components/ZoomImage'
 import { LinkCard } from './components/link-cards/LinkCard'
 import type { Root } from 'hast'
 import type { Components, Jsx } from 'hast-util-to-jsx-runtime'
-import type { JSX } from 'react'
+import type { ComponentProps } from '../components.ts'
+import type { JSX, ComponentType } from 'react'
 
 export type MarkdownComponents = Partial<Components>
 
@@ -46,9 +47,7 @@ const ScrollableTable = (props: JSX.IntrinsicElements['table']) => (
   </div>
 )
 
-const defaultComponents = {
-  a: ExternalLink,
-  table: ScrollableTable,
+const internal = {
   'code-block': CodeBlock,
   'katex-math': KatexMath,
   'link-card': LinkCard,
@@ -56,6 +55,11 @@ const defaultComponents = {
   'mermaid-block': MermaidBlock,
   'photo-frame': PhotoFrame,
   'zoom-image': ZoomImage,
+} satisfies { [K in keyof ComponentProps]: ComponentType<ComponentProps[K]> }
+const defaultComponents = {
+  a: ExternalLink,
+  table: ScrollableTable,
+  ...internal,
 } as MarkdownComponents
 
 export interface MarkdownViewProps {

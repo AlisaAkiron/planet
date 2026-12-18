@@ -4,11 +4,8 @@ import { getRequest } from '@tanstack/react-start/server'
 import { TRUSTED_MARKDOWN_ORIGINS } from '@/config/domains'
 import { processMarkdown } from '@planet/markdown'
 import { kvMarkdownCache } from './kv-cache.ts'
-import {
-  getCachedRender,
-  putCachedRender,
-  renderCacheKey,
-} from './render-cache.ts'
+import { getCachedRender, putCachedRender } from './render-cache.ts'
+import { renderCacheKey } from './render-key.ts'
 import { TEST_FIXTURE_MEDIA_MAP } from './test-fixture-media.ts'
 import type { Frontmatter, TocEntry } from '@planet/markdown'
 
@@ -106,16 +103,19 @@ export const renderMarkdown = createServerFn({ method: 'POST' })
     // Every render is of a same-origin asset or a TRUSTED_MARKDOWN_ORIGINS
     // document that exists — a bounded key space — so all of them may
     // read and write KV.
-    const key = await renderCacheKey(content)
+    const mediaMap =
+      target.origin === origin &&
+      target.pathname === '/test-fixtures/markdown-full.md'
+        ? TEST_FIXTURE_MEDIA_MAP
+        : undefined
+    const key = await renderCacheKey(content, mediaMap)
     const cached = await getCachedRender(key)
     if (cached) return cached
     const { tree, toc, frontmatter, degraded } = await processMarkdown(
       content,
       {
         cache: kvMarkdownCache,
-        ...(data.url === '/test-fixtures/markdown-full.md'
-          ? { mediaMap: TEST_FIXTURE_MEDIA_MAP }
-          : undefined),
+        mediaMap,
       },
     )
     const result: SerializedMarkdown = {

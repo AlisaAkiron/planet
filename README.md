@@ -1,5 +1,7 @@
 # planet (WIP)
 
+[Markdown rendering, Preview recovery and Atmos integration](apps/renderer/README.md)
+
 ## License
 
 The code is licensed under the [MIT License](LICENSE).

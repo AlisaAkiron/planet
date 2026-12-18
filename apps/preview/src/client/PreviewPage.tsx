@@ -26,7 +26,19 @@ export const PreviewPage = () => {
   const [markdown, setMarkdown] = useState<string | null>(null)
   const [theme, setTheme] = useState<PreviewTheme>()
   useTheme(theme)
-  const { result, error } = useRender(markdown, mode)
+  const [retry, setRetry] = useState(0)
+  const [paused, setPaused] = useState(
+    () =>
+      !embedded && new URLSearchParams(location.search).get('recover') === '1',
+  )
+  const recover = (value: boolean) => {
+    const url = new URL(location.href)
+    if (value) url.searchParams.set('recover', '1')
+    else url.searchParams.delete('recover')
+    history.replaceState(history.state, '', url)
+    setPaused(value)
+  }
+  const { result, error } = useRender(paused ? null : markdown, mode, retry)
 
   useEffect(() => {
     if (!embedded) return
@@ -53,15 +65,37 @@ export const PreviewPage = () => {
     <RenderModeContext value={mode}>
       <main className="min-w-0 flex-1 px-6 py-8">
         <Toolbar mode={mode} />
-        {error && (
+        {!embedded && (
+          <button className="btn btn-sm mb-3" onClick={() => recover(!paused)}>
+            {paused ? 'Resume ' + mode + ' rendering' : 'Edit source only'}
+          </button>
+        )}
+        {paused && (
+          <p>Rendering paused. You can edit your saved draft locally.</p>
+        )}
+        {!paused && error && (
           <div
             role="alert"
             className="alert alert-error alert-soft mb-6 text-sm"
           >
-            Render failed: {error}
+            Render failed: {error}{' '}
+            <button className="btn btn-sm" onClick={() => setRetry(n => n + 1)}>
+              {mode === 'browser' ? 'Retry locally' : 'Retry'}
+            </button>
           </div>
         )}
-        {result && (
+        {!paused && result?.stylesIgnored && (
+          <p role="status" className="alert alert-warning mb-3 text-sm">
+            Author styles were ignored. Use a fenced code block to show CSS.
+          </p>
+        )}
+        {!paused && result?.limited && (
+          <p role="status" className="alert alert-info mb-3 text-sm">
+            Some links or code blocks use a simpler preview because a rendering
+            limit was reached.
+          </p>
+        )}
+        {!paused && result && (
           <MarkdownView
             tree={result.tree}
             components={components}

@@ -1,3 +1,4 @@
+import { FetchPool } from './fetch-pool.ts'
 import { cacheGet, cachePut } from './cache.ts'
 import { cacheKeyHash } from './hash.ts'
 import type { MarkdownCache } from './cache.ts'
@@ -6,10 +7,10 @@ import type { MarkdownCache } from './cache.ts'
  * Bump whenever the stored shape changes — old entries are then never
  * read again and expire via TTL, so no purge logic is needed.
  */
-const FETCH_CACHE_VERSION = 1
+const FETCH_CACHE_VERSION = 2
 
 const DEFAULT_TTL = 86_400
-const MAX_TEXT_CHARS = 500_000
+const MAX_BYTES = 512 * 1024
 const TIMEOUT_MS = 5000
 
 /**
@@ -36,6 +37,7 @@ export type CachedFetchInit = RequestInit & { ttl?: number }
  * - invalid: a response arrived but wasn't the expected JSON.
  */
 export type FetchFailureReason =
+  | 'limit'
   | 'network'
   | 'timeout'
   | 'rate-limited'
@@ -53,6 +55,11 @@ export interface FetchFailure {
 type Outcome = { body: string } | { failure: Omit<FetchFailure, 'url'> }
 
 export interface FetchOptions {
+  pool: FetchPool
+  hostPool?: FetchPool
+  signal?: AbortSignal
+  budget?: { remaining: number; requests: number }
+
   cache?: MarkdownCache
   /**
    * Seconds a failed fetch is remembered, so renders in that window skip
@@ -127,20 +134,26 @@ const failureOf = (response: Response): Omit<FetchFailure, 'url'> => {
 const cachedFetch = async (
   url: string,
   init: CachedFetchInit | undefined,
-  { cache, failureTtl, fetch: fetchImpl = fetch }: FetchOptions,
+  { cache, failureTtl, fetch: fetchImpl = fetch, pool, hostPool }: FetchOptions,
+  json: boolean,
+  flight: Flight,
 ): Promise<Outcome> => {
-  const key = await cacheKey(url)
+  const signal = flight.controller.signal
+  const key = await cacheKey((json ? 'json:' : 'text:') + url)
   if (cache) {
     const hit = await cacheGet(cache, key)
     if (hit?.startsWith(FAILED_MARKER)) return readFailureMarker(hit)
-    if (hit !== null) return { body: hit }
+    if (hit !== null) {
+      charge(flight, new TextEncoder().encode(hit).length)
+      return { body: hit }
+    }
   }
 
   const fetchOnce = (target: string) =>
     fetchImpl(target, {
       ...init,
       redirect: 'manual',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
     })
 
   const sameHostRedirect = (from: string, response: Response) => {
@@ -157,21 +170,54 @@ const cachedFetch = async (
     }
   }
 
-  const outcome = await (async (): Promise<Outcome> => {
+  const network = async (): Promise<Outcome> => {
     try {
       let response = await fetchOnce(url)
       if (response.status >= 300 && response.status < 400) {
         const target = sameHostRedirect(url, response)
-        if (target) response = await fetchOnce(target)
+        if (target) {
+          void response.body?.cancel().catch(() => {})
+          response = await fetchOnce(target)
+        }
       }
-      if (!response.ok) return { failure: failureOf(response) }
-      return { body: (await response.text()).slice(0, MAX_TEXT_CHARS) }
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {})
+        return { failure: failureOf(response) }
+      }
+      const reader = response.body?.getReader()
+      let body = ''
+      if (reader) {
+        const decoder = new TextDecoder()
+        while (true) {
+          const chunk = await reader.read()
+          if (chunk.done) break
+          charge(flight, chunk.value.byteLength)
+          if (signal.aborted || flight.bytes > MAX_BYTES) {
+            void reader.cancel().catch(() => {})
+            return limited
+          }
+          body += decoder.decode(chunk.value, { stream: true })
+        }
+        body += decoder.decode()
+      }
+      if (json) {
+        try {
+          JSON.parse(body)
+        } catch {
+          return { failure: { reason: 'invalid' } }
+        }
+      }
+      return { body }
     } catch (error) {
       const timedOut =
         error instanceof DOMException && error.name === 'TimeoutError'
       return { failure: { reason: timedOut ? 'timeout' : 'network' } }
     }
-  })()
+  }
+  const outcome = await pool
+    .run(signal, () => (hostPool ? hostPool.run(signal, network) : network()))
+    .catch(() => limited)
+  if (signal.aborted) return limited
 
   if (cache && 'body' in outcome) {
     await cachePut(cache, key, outcome.body, init?.ttl ?? DEFAULT_TTL)
@@ -197,53 +243,88 @@ const cachedFetch = async (
  * different caches never share results; later callers inherit the first
  * caller's init.
  */
-const NO_CACHE = {}
-const inFlightByCache = new WeakMap<object, Map<string, Promise<Outcome>>>()
+interface Flight {
+  controller: AbortController
+  bytes: number
+  listeners: Set<(bytes: number) => void>
+  result: Promise<Outcome>
+}
+const limited: Outcome = { failure: { reason: 'limit' } }
+const charge = (flight: Flight, bytes: number) => {
+  flight.bytes += bytes
+  for (const listener of flight.listeners) listener(bytes)
+}
+const inFlightByCache = new WeakMap<object, Map<string, Flight>>()
 
-/**
- * A fetcher reporting every failed or skipped fetch to `onFailure`, so a
- * render can tell a degraded result from a legitimately empty one (a
- * tombstoned tweet, an av-form Bilibili link) — and say why.
- */
+// Cancellation belongs to a subscriber. Only the last departure may
+// cancel the producer, including while it waits in either queue.
+const subscribe = (flight: Flight, { signal, budget }: FetchOptions) =>
+  new Promise<Outcome>(resolve => {
+    const finish = (outcome: Outcome) => {
+      if (!flight.listeners.delete(count)) return
+      signal?.removeEventListener('abort', leave)
+      resolve(outcome)
+    }
+    const leave = () => {
+      finish(limited)
+      if (!flight.listeners.size) flight.controller.abort()
+    }
+    const count = (bytes: number) => {
+      if (budget && (budget.remaining -= bytes) < 0) leave()
+    }
+    flight.listeners.add(count)
+    signal?.addEventListener('abort', leave, { once: true })
+    count(flight.bytes)
+    void flight.result.then(finish)
+  })
+
 export const createFetcher = (
   options: FetchOptions,
   onFailure: (failure: FetchFailure) => void,
 ): Fetcher => {
-  const scope = options.cache ?? NO_CACHE
-  let inFlight = inFlightByCache.get(scope)
-  if (!inFlight) {
-    inFlight = new Map()
-    inFlightByCache.set(scope, inFlight)
-  }
-  const pending = inFlight
-
-  const text = async (url: string, init?: CachedFetchInit) => {
-    let shared = pending.get(url)
-    if (!shared) {
-      shared = cachedFetch(url, init, options).finally(() =>
-        pending.delete(url),
-      )
-      pending.set(url, shared)
+  const scope = options.cache ?? options.pool
+  const pending = inFlightByCache.get(scope) ?? new Map<string, Flight>()
+  inFlightByCache.set(scope, pending)
+  const read = async (
+    url: string,
+    init: CachedFetchInit | undefined,
+    json: boolean,
+  ) => {
+    const { signal, budget } = options
+    if (
+      signal?.aborted ||
+      (budget && (budget.remaining <= 0 || budget.requests-- <= 0))
+    ) {
+      onFailure({ url, reason: 'limit' })
+      return null
     }
-    // Failure is reported per caller rather than inside the shared fetch,
-    // so a caller that joins another render's in-flight fetch still marks
-    // its own render as degraded.
-    const outcome = await shared
+    const key = (json ? 'json:' : 'text:') + url
+    let flight = pending.get(key)
+    if (!flight || flight.controller.signal.aborted) {
+      const current: Flight = {
+        controller: new AbortController(),
+        bytes: 0,
+        listeners: new Set(),
+        result: Promise.resolve(limited),
+      }
+      current.result = cachedFetch(url, init, options, json, current)
+        .catch((): Outcome => ({ failure: { reason: 'network' } }))
+        .finally(() => {
+          if (pending.get(key) === current) pending.delete(key)
+        })
+      pending.set(key, current)
+      flight = current
+    }
+    const outcome = await subscribe(flight, options)
     if ('body' in outcome) return outcome.body
     onFailure({ url, ...outcome.failure })
     return null
   }
-
-  const json = async <T>(url: string, init?: CachedFetchInit) => {
-    const body = await text(url, init)
-    if (body === null) return null
-    try {
-      return JSON.parse(body) as T
-    } catch {
-      onFailure({ url, reason: 'invalid' })
-      return null
-    }
+  return {
+    text: (url, init) => read(url, init, false),
+    json: async <T>(url: string, init?: CachedFetchInit) => {
+      const body = await read(url, init, true)
+      return body === null ? null : (JSON.parse(body) as T)
+    },
   }
-
-  return { text, json }
 }
